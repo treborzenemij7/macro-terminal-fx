@@ -1,0 +1,16 @@
+# Entornos virtuales y caché Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Datos live generados en ejecución local (se mantiene sample_macro_data.json en git)
+macro_dashboard_data.json
+*.tmp
+
+# Variables locales y sistema
+.env
+.DS_Store
+Thumbs.db
