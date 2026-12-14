@@ -2,11 +2,11 @@
 
 Descarga datos macro de FRED (DFII10, T10YIE), precios de mercado vía Yahoo Finance
 y posicionamiento semanal CFTC COT vía API pública Socrata para:
-  - Oro (088691 — Disaggregated Futures Only, fallback Legacy)
-  - Nasdaq-100 E-Mini (209742 — TFF Futures Only, fallback Legacy)
-  - US Dollar Index DXY (098662 — TFF Futures Only, fallback Legacy)
-  - Euro FX (099741 — TFF Futures Only, fallback Legacy)
-  - Japanese Yen (097741 — TFF Futures Only, fallback Legacy, inverso a USD/JPY)
+  - XAUUSD (088691 — Disaggregated Futures Only, fallback Legacy)
+  - USTECH100 (209742 — TFF Futures Only, fallback Legacy)
+  - DXY (098662 — TFF Futures Only, fallback Legacy)
+  - EURUSD (099741 — TFF Futures Only, fallback Legacy)
+  - USDJPY (097741 — TFF Futures Only, fallback Legacy, inverso a USD/JPY)
 
 Las funciones de análisis COT, percentiles históricos de 52 semanas, divergencias
 intermercado y sanitización JSON están implementadas en Python puro para garantizar
@@ -23,18 +23,28 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-ASSETS_ORDER = ["GOLD", "USTECH100", "DXY", "EURUSD", "USDJPY"]
+ASSETS_ORDER = ["XAUUSD", "USTECH100", "DXY", "EURUSD", "USDJPY"]
 
-INVERSE_REAL_YIELD_ASSETS = {"GOLD", "USTECH100", "EURUSD"}
+INVERSE_REAL_YIELD_ASSETS = {"XAUUSD", "USTECH100", "EURUSD"}
 DIRECT_REAL_YIELD_ASSETS = {"DXY", "USDJPY"}
+
+ASSET_TICKER_CANDIDATES: dict[str, list[str]] = {
+    "XAUUSD": ["XAUUSD=X", "GC=F"],
+    "USTECH100": ["NQ=F", "^NDX"],
+    "DXY": ["DX-Y.NYB"],
+    "US10Y": ["^TNX"],
+    "EURUSD": ["EURUSD=X"],
+    "USDJPY": ["USDJPY=X"],
+    "GBPUSD": ["GBPUSD=X"],
+}
 
 CFTC_BASE_URL = "https://publicreporting.cftc.gov/resource/{dataset}.json"
 
 CFTC_CONTRACTS: dict[str, dict[str, Any]] = {
-    "GOLD": {
+    "XAUUSD": {
         "code": "088691",
-        "label": "Oro (COMEX)",
-        "spot_symbol": "XAU/USD · GC=F",
+        "label": "XAUUSD",
+        "spot_symbol": "XAUUSD (Spot / GC=F)",
         "primary_dataset": "72hh-3qpy",
         "report_type": "Disaggregated Futures Only",
         "trader_group": "Managed Money",
@@ -55,8 +65,8 @@ CFTC_CONTRACTS: dict[str, dict[str, Any]] = {
     },
     "USTECH100": {
         "code": "209742",
-        "label": "Nasdaq-100 E-Mini (CME)",
-        "spot_symbol": "USTECH100 · NQ=F",
+        "label": "USTECH100",
+        "spot_symbol": "USTECH100 (NQ=F / ^NDX)",
         "primary_dataset": "gpe5-46if",
         "report_type": "TFF Futures Only",
         "trader_group": "Leveraged Funds",
@@ -399,7 +409,7 @@ def compute_cot_metrics(
 def compute_asset_divergence(asset: str, asset_z: float, real_yield_z: float) -> float:
     """Calcula el Z-Score de divergencia estructural respecto al Tipo Real 10Y (DFII10).
 
-    - Activos de correlación inversa (GOLD, USTECH100, EURUSD):
+    - Activos de correlación inversa (XAUUSD, USTECH100, EURUSD):
       -(real_yield_z + asset_z). Si DFII10 cae y el activo también cae, el score es > +1.5.
     - Activos de correlación directa con diferencial de tipos USD (DXY, USDJPY):
       (real_yield_z - asset_z). Si DFII10 sube y el dólar no acompaña, el score es > +1.5.
@@ -571,20 +581,33 @@ def fetch_fred_series(series_id: str, start_date: str, session: Any = None):
     return series
 
 
+def resolve_preferred_ticker(
+    available_counts: dict[str, int],
+    candidates: list[str],
+    min_rows: int = 30,
+) -> Optional[str]:
+    """Selecciona el primer ticker candidato con suficientes observaciones válidas."""
+    for ticker in candidates:
+        if available_counts.get(ticker, 0) >= min_rows:
+            return ticker
+    best_ticker: Optional[str] = None
+    best_count = 0
+    for ticker in candidates:
+        cnt = available_counts.get(ticker, 0)
+        if cnt > best_count:
+            best_count = cnt
+            best_ticker = ticker
+    return best_ticker
+
+
 def fetch_market_data(start_date: str):
-    """Descarga precios de cierre de Futuros/FX desde Yahoo Finance con soporte MultiIndex."""
+    """Descarga precios de cierre desde Yahoo Finance con fallback automático de tickers."""
     _, pd, _, yf = _import_live_dependencies()
-    tickers = {
-        "GOLD": "GC=F",
-        "DXY": "DX-Y.NYB",
-        "USTECH100": "NQ=F",
-        "US10Y": "^TNX",
-        "EURUSD": "EURUSD=X",
-        "USDJPY": "USDJPY=X",
-        "GBPUSD": "GBPUSD=X",
-    }
+    all_tickers = list(
+        dict.fromkeys(t for cand in ASSET_TICKER_CANDIDATES.values() for t in cand)
+    )
     raw = yf.download(
-        list(tickers.values()),
+        all_tickers,
         start=start_date,
         auto_adjust=False,
         progress=False,
@@ -595,22 +618,33 @@ def fetch_market_data(start_date: str):
     if isinstance(raw.columns, pd.MultiIndex):
         level0 = set(raw.columns.get_level_values(0))
         if "Close" in level0:
-            close_df = raw["Close"].copy()
+            close_raw = raw["Close"].copy()
         elif "Adj Close" in level0:
-            close_df = raw["Adj Close"].copy()
+            close_raw = raw["Adj Close"].copy()
         else:
-            close_df = raw.xs("Close", axis=1, level=1).copy()
+            close_raw = raw.xs("Close", axis=1, level=1).copy()
     elif "Close" in raw.columns:
-        close_df = raw[["Close"]].copy()
-        close_df.columns = [list(tickers.values())[0]]
+        close_raw = raw[["Close"]].copy()
+        close_raw.columns = [all_tickers[0]]
     else:
-        close_df = raw.copy()
+        close_raw = raw.copy()
 
-    inv_map = {v: k for k, v in tickers.items()}
-    close_df = close_df.rename(columns=inv_map)
+    counts = {
+        col: int(close_raw[col].dropna().shape[0])
+        for col in close_raw.columns
+    }
+    selected_series: dict[str, Any] = {}
+    market_sources: dict[str, str] = {}
+    for asset_key, candidates in ASSET_TICKER_CANDIDATES.items():
+        chosen = resolve_preferred_ticker(counts, candidates, min_rows=30)
+        if chosen and chosen in close_raw.columns:
+            selected_series[asset_key] = close_raw[chosen]
+            market_sources[asset_key] = chosen
+
+    close_df = pd.DataFrame(selected_series, index=close_raw.index)
     close_df.index = pd.to_datetime(close_df.index).tz_localize(None).normalize()
     close_df = close_df[~close_df.index.duplicated(keep="last")].sort_index().ffill()
-    return close_df
+    return close_df, market_sources
 
 
 def fetch_cftc_asset(
@@ -684,7 +718,16 @@ def build_dashboard_payload(
     with requests.Session() as session:
         real_yield_10y = fetch_fred_series("DFII10", start_date, session=session)
         breakeven_10y = fetch_fred_series("T10YIE", start_date, session=session)
-        mkt = fetch_market_data(start_date)
+        mkt, market_sources = fetch_market_data(start_date)
+
+        if market_sources.get("XAUUSD") and market_sources["XAUUSD"] != "XAUUSD=X":
+            warnings.append(
+                f"Ticker spot XAUUSD=X incompleto en Yahoo Finance; usando fallback {market_sources['XAUUSD']}."
+            )
+        if market_sources.get("USTECH100") and market_sources["USTECH100"] != "NQ=F":
+            warnings.append(
+                f"USTECH100 cargado vía índice fallback {market_sources['USTECH100']}."
+            )
 
         cot_summary: dict[str, dict[str, Any]] = {}
         cot_weekly: dict[str, list[dict[str, Any]]] = {}
@@ -718,7 +761,7 @@ def build_dashboard_payload(
                     cot_weekly[asset_key] = []
 
     df = mkt.join([real_yield_10y, breakeven_10y], how="left").ffill()
-    required_cols = [c for c in ["GOLD", "DXY", "USTECH100", "US10Y", "DFII10"] if c in df.columns]
+    required_cols = [c for c in ["XAUUSD", "DXY", "USTECH100", "US10Y", "DFII10"] if c in df.columns]
     df = df.dropna(subset=required_cols)
     if df.empty:
         raise ValueError("El DataFrame consolidado de mercado/FRED resultó vacío.")
@@ -740,7 +783,7 @@ def build_dashboard_payload(
             for az, rz in zip(asset_z.tolist(), df["real_yield_z"].tolist())
         ]
 
-    df["divergence_score"] = df["div_GOLD"]
+    df["divergence_score"] = df["div_XAUUSD"]
 
     for asset_key in ASSETS_ORDER:
         weekly_items = cot_weekly.get(asset_key, [])
@@ -774,10 +817,10 @@ def build_dashboard_payload(
             return None
         return round(float(val), digits)
 
-    gold_cot = cot_summary.get("GOLD", {})
+    xau_cot = cot_summary.get("XAUUSD", {})
     kpis = {
-        "gold": _last_num("GOLD", 2),
-        "gold_chg_pct": _pct_change("GOLD"),
+        "xauusd": _last_num("XAUUSD", 2),
+        "xauusd_chg_pct": _pct_change("XAUUSD"),
         "dxy": _last_num("DXY", 2),
         "dxy_chg_pct": _pct_change("DXY"),
         "ustech100": _last_num("USTECH100", 2),
@@ -790,8 +833,8 @@ def build_dashboard_payload(
         "breakeven_10y": _last_num("T10YIE", 3),
         "real_yield_10y": _last_num("DFII10", 3),
         "real_yield_z": _last_num("real_yield_z", 2),
-        "cot_net_gold": gold_cot.get("net"),
-        "cot_pctl_gold": gold_cot.get("percentile_52w"),
+        "cot_net_xauusd": xau_cot.get("net"),
+        "cot_pctl_xauusd": xau_cot.get("percentile_52w"),
     }
 
     series_records: list[dict[str, Any]] = []
@@ -812,6 +855,7 @@ def build_dashboard_payload(
         "schema_version": 2,
         "data_mode": "live",
         "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "market_sources": market_sources,
         "warnings": warnings,
         "kpis": kpis,
         "alerts": alerts,

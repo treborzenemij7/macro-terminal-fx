@@ -867,8 +867,8 @@
         <div class="control-group">
           <label class="control-label" for="assetSelector">Activo Principal</label>
           <select id="assetSelector">
-            <option value="GOLD">Oro (XAU / GC=F) · 088691</option>
-            <option value="USTECH100">Nasdaq 100 (NQ=F) · 209742</option>
+            <option value="XAUUSD">XAUUSD (Spot / GC=F) · 088691</option>
+            <option value="USTECH100">USTECH100 (NQ=F / ^NDX) · 209742</option>
             <option value="DXY">DXY (Índice Dólar) · 098662</option>
             <option value="EURUSD">EUR/USD (Euro FX) · 099741</option>
             <option value="USDJPY">USD/JPY (Yen CME) · 097741</option>
@@ -918,11 +918,11 @@
       <section class="kpi-grid" aria-label="Indicadores clave macro">
         <article class="kpi-card">
           <div class="kpi-head">
-            <span class="kpi-title">Oro (Futuros / Spot)</span>
-            <span class="kpi-delta neu-bg tabular" id="kpi-gold-chg">--</span>
+            <span class="kpi-title">XAUUSD</span>
+            <span class="kpi-delta neu-bg tabular" id="kpi-xauusd-chg">--</span>
           </div>
-          <div class="kpi-value gold tabular" id="kpi-gold">--</div>
-          <div class="kpi-sub">COMEX GC=F · Código CFTC 088691</div>
+          <div class="kpi-value gold tabular" id="kpi-xauusd">--</div>
+          <div class="kpi-sub">XAUUSD=X / GC=F · CFTC 088691</div>
         </article>
 
         <article class="kpi-card">
@@ -936,11 +936,11 @@
 
         <article class="kpi-card">
           <div class="kpi-head">
-            <span class="kpi-title">USTECH 100 (NQ)</span>
-            <span class="kpi-delta neu-bg tabular" id="kpi-nq-chg">--</span>
+            <span class="kpi-title">USTECH100</span>
+            <span class="kpi-delta neu-bg tabular" id="kpi-ustech100-chg">--</span>
           </div>
-          <div class="kpi-value tabular" id="kpi-nq">--</div>
-          <div class="kpi-sub">CME NQ=F · Código CFTC 209742</div>
+          <div class="kpi-value tabular" id="kpi-ustech100">--</div>
+          <div class="kpi-sub">CME NQ=F / ^NDX · CFTC 209742</div>
         </article>
 
         <article class="kpi-card">
@@ -963,7 +963,7 @@
 
         <article class="kpi-card">
           <div class="kpi-head">
-            <span class="kpi-title" id="kpi-cot-title">COT Activo (GOLD)</span>
+            <span class="kpi-title" id="kpi-cot-title">COT Activo (XAUUSD)</span>
             <span class="kpi-delta neu-bg tabular" id="kpi-cot-pctl">Pctl --</span>
           </div>
           <div class="kpi-value green tabular" id="kpi-cot">--</div>
@@ -1068,7 +1068,7 @@
               <textarea
                 id="weeklyThesisInput"
                 class="thesis-box"
-                placeholder="Ej.: DFII10 rompiendo a la baja 1.90% con COT Oro en percentil alto; priorizar compras en retrocesos hacia soporte diario antes de apertura NY..."
+                placeholder="Ej.: DFII10 rompiendo a la baja 1.90% con COT XAUUSD en percentil alto; priorizar compras en retrocesos hacia soporte diario antes de apertura NY..."
               ></textarea>
             </div>
           </div>
@@ -1109,7 +1109,7 @@
               </div>
               <form id="divergenceForm" class="alert-form">
                 <select id="alertAssetInput" aria-label="Activo de la alerta">
-                  <option value="GOLD">GOLD</option>
+                  <option value="XAUUSD">XAUUSD</option>
                   <option value="USTECH100">USTECH100</option>
                   <option value="DXY">DXY</option>
                   <option value="EURUSD">EURUSD</option>
@@ -1118,7 +1118,7 @@
                 <select id="alertTypeInput" aria-label="Tipo de alerta">
                   <option value="Divergencia DFII10">Divergencia DFII10</option>
                   <option value="Extremo COT 52s">Extremo COT 52s</option>
-                  <option value="Desacople DXY/Oro">Desacople DXY/Oro</option>
+                  <option value="Desacople DXY/XAUUSD">Desacople DXY/XAUUSD</option>
                   <option value="Sweep Pre-NY">Sweep Pre-NY</option>
                 </select>
                 <select id="alertBiasInput" aria-label="Sesgo de la alerta">
@@ -1149,10 +1149,10 @@
     (() => {
       'use strict';
 
-      const ASSETS_ORDER = ['GOLD', 'USTECH100', 'DXY', 'EURUSD', 'USDJPY'];
+      const ASSETS_ORDER = ['XAUUSD', 'USTECH100', 'DXY', 'EURUSD', 'USDJPY'];
       const ASSET_NAMES = {
-        GOLD: 'Oro (XAU / GC=F)',
-        USTECH100: 'Nasdaq 100 (NQ=F)',
+        XAUUSD: 'XAUUSD (Spot / GC=F)',
+        USTECH100: 'USTECH100 (NQ=F / ^NDX)',
         DXY: 'US Dollar Index (DXY)',
         EURUSD: 'EUR/USD (CME Euro FX)',
         USDJPY: 'USD/JPY (CME Yen)'
@@ -1160,7 +1160,7 @@
 
       const WEEKLY_ITEMS = [
         { id: 'wk_dfii10', text: 'Revisar tendencia estructural DFII10 (Tipo Real 10Y) y Breakeven T10YIE' },
-        { id: 'wk_cot_all', text: 'Auditar percentiles 52s CFTC COT en Oro (088691), Nasdaq (209742), DXY (098662), EUR (099741) y JPY (097741)' },
+        { id: 'wk_cot_all', text: 'Auditar percentiles 52s CFTC COT en XAUUSD (088691), USTECH100 (209742), DXY (098662), EURUSD (099741) y USDJPY (097741)' },
         { id: 'wk_calendar', text: 'Mapear calendario macro de alto impacto (CPI, NFP, FOMC, PCE, subastas 10Y/30Y)' },
         { id: 'wk_htf_zones', text: 'Definir sesgo semanal y zonas de liquidez HTF (Weekly / Daily)' },
         { id: 'wk_div_scan', text: 'Identificar activos con divergencia Z-Score ≥ ±1.5σ para setups asimétricos' },
@@ -1242,13 +1242,24 @@
           if (!raw) return fallback;
           const parsed = JSON.parse(raw);
           if (!parsed || typeof parsed !== 'object') return fallback;
+          const rawBias = { ...(parsed.weeklyBias || {}) };
+          if (rawBias.GOLD && !rawBias.XAUUSD) {
+            rawBias.XAUUSD = rawBias.GOLD;
+          }
+          delete rawBias.GOLD;
+
+          const rawAlerts = Array.isArray(parsed.divergenceAlerts) ? parsed.divergenceAlerts : [];
+          const migratedAlerts = rawAlerts.map(a => (
+            a && a.asset === 'GOLD' ? { ...a, asset: 'XAUUSD' } : a
+          ));
+
           const merged = {
             ...fallback,
             ...parsed,
-            weeklyBias: { ...fallback.weeklyBias, ...(parsed.weeklyBias || {}) },
+            weeklyBias: { ...fallback.weeklyBias, ...rawBias },
             weeklyChecks: { ...(parsed.weeklyChecks || {}) },
             dailyChecks: { ...(parsed.dailyChecks || {}) },
-            divergenceAlerts: Array.isArray(parsed.divergenceAlerts) ? parsed.divergenceAlerts : []
+            divergenceAlerts: migratedAlerts
           };
           ASSETS_ORDER.forEach(a => {
             if (!merged.weeklyBias[a] || typeof merged.weeklyBias[a] !== 'object') {
@@ -1299,7 +1310,7 @@
       function formatAssetPrice(asset, val) {
         if (val === null || val === undefined || Number.isNaN(Number(val))) return '--';
         const num = Number(val);
-        if (asset === 'GOLD') return `$${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        if (asset === 'XAUUSD') return `$${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         if (asset === 'EURUSD') return num.toFixed(4);
         if (asset === 'USDJPY' || asset === 'DXY') return num.toFixed(2);
         return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1440,14 +1451,14 @@
         }
 
         const k = globalData.kpis || {};
-        document.getElementById('kpi-gold').textContent = formatAssetPrice('GOLD', k.gold);
-        setDeltaPill('kpi-gold-chg', k.gold_chg_pct);
+        document.getElementById('kpi-xauusd').textContent = formatAssetPrice('XAUUSD', k.xauusd);
+        setDeltaPill('kpi-xauusd-chg', k.xauusd_chg_pct);
 
         document.getElementById('kpi-dxy').textContent = formatAssetPrice('DXY', k.dxy);
         setDeltaPill('kpi-dxy-chg', k.dxy_chg_pct);
 
-        document.getElementById('kpi-nq').textContent = formatAssetPrice('USTECH100', k.ustech100);
-        setDeltaPill('kpi-nq-chg', k.ustech100_chg_pct);
+        document.getElementById('kpi-ustech100').textContent = formatAssetPrice('USTECH100', k.ustech100);
+        setDeltaPill('kpi-ustech100-chg', k.ustech100_chg_pct);
 
         document.getElementById('kpi-us10y').textContent = k.us10y_nominal != null ? `${Number(k.us10y_nominal).toFixed(2)}%` : '--';
         document.getElementById('kpi-breakeven').textContent = k.breakeven_10y != null ? `BE ${Number(k.breakeven_10y).toFixed(2)}%` : 'BE --';
@@ -1498,7 +1509,7 @@
         const latestDiv = latestRow[divKey] != null ? Number(latestRow[divKey]) : null;
         document.getElementById('divChartTitle').textContent =
           `Índice de Divergencia Institucional (${asset} vs DFII10 · Asimetría ≥ ±1.5σ)`;
-        const isInverse = asset === 'GOLD' || asset === 'USTECH100' || asset === 'EURUSD';
+        const isInverse = asset === 'XAUUSD' || asset === 'USTECH100' || asset === 'EURUSD';
         document.getElementById('divFormulaSub').textContent = isInverse
           ? 'Fórmula inversa: -(Z_DFII10 + Z_Activo) → Valores ≥ +1.5σ señalan oportunidad alcista asimétrica'
           : 'Fórmula directa: (Z_DFII10 - Z_Activo) → Valores ≥ +1.5σ señalan rezago alcista frente a tasas reales';

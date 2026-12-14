@@ -62,7 +62,7 @@ async def _asgi_request(app, method: str, path: str) -> tuple[int, dict[str, str
 class TestFetchMacroPure(unittest.TestCase):
     def test_contracts_configuration(self):
         expected = {
-            "GOLD": ("088691", "72hh-3qpy", False),
+            "XAUUSD": ("088691", "72hh-3qpy", False),
             "USTECH100": ("209742", "gpe5-46if", False),
             "DXY": ("098662", "gpe5-46if", False),
             "EURUSD": ("099741", "gpe5-46if", False),
@@ -76,9 +76,38 @@ class TestFetchMacroPure(unittest.TestCase):
             self.assertEqual(cfg["inverse_to_spot"], inv)
             self.assertEqual(cfg["fallback_dataset"], "6dca-aqww")
 
+    def test_resolve_preferred_ticker_fallbacks(self):
+        # XAUUSD=X available with >=30 rows -> prefers spot XAUUSD=X
+        self.assertEqual(
+            fetch_macro.resolve_preferred_ticker(
+                {"XAUUSD=X": 250, "GC=F": 260}, ["XAUUSD=X", "GC=F"], min_rows=30
+            ),
+            "XAUUSD=X",
+        )
+        # XAUUSD=X missing/sparse -> falls back to GC=F
+        self.assertEqual(
+            fetch_macro.resolve_preferred_ticker(
+                {"XAUUSD=X": 0, "GC=F": 260}, ["XAUUSD=X", "GC=F"], min_rows=30
+            ),
+            "GC=F",
+        )
+        # USTECH100 prefers NQ=F, falls back to ^NDX
+        self.assertEqual(
+            fetch_macro.resolve_preferred_ticker(
+                {"NQ=F": 250, "^NDX": 250}, ["NQ=F", "^NDX"], min_rows=30
+            ),
+            "NQ=F",
+        )
+        self.assertEqual(
+            fetch_macro.resolve_preferred_ticker(
+                {"NQ=F": 2, "^NDX": 250}, ["NQ=F", "^NDX"], min_rows=30
+            ),
+            "^NDX",
+        )
+
     def test_parse_disaggregated_tff_and_legacy_rows(self):
-        # 1) Disaggregated Gold (72hh-3qpy) with duplicate date deduplication
-        gold_rows = [
+        # 1) Disaggregated XAUUSD (72hh-3qpy) with duplicate date deduplication
+        xau_rows = [
             {
                 "report_date_as_yyyy_mm_dd": "2026-12-08T00:00:00.000",
                 "m_money_positions_long_all": "250000",
@@ -102,17 +131,17 @@ class TestFetchMacroPure(unittest.TestCase):
                 "open_interest_all": "480000",
             },
         ]
-        parsed_gold = fetch_macro.parse_cftc_rows(
-            gold_rows, fetch_macro.CFTC_CONTRACTS["GOLD"], "72hh-3qpy"
+        parsed_xau = fetch_macro.parse_cftc_rows(
+            xau_rows, fetch_macro.CFTC_CONTRACTS["XAUUSD"], "72hh-3qpy"
         )
-        self.assertEqual(len(parsed_gold), 2)
-        self.assertEqual(parsed_gold[0]["date"], "2026-12-01")
-        self.assertEqual(parsed_gold[1]["date"], "2026-12-08")
-        self.assertEqual(parsed_gold[1]["net"], 200000)
-        self.assertEqual(parsed_gold[1]["secondary_net"], -180000)
-        self.assertEqual(parsed_gold[1]["net_pct_oi"], 40.0)
+        self.assertEqual(len(parsed_xau), 2)
+        self.assertEqual(parsed_xau[0]["date"], "2026-12-01")
+        self.assertEqual(parsed_xau[1]["date"], "2026-12-08")
+        self.assertEqual(parsed_xau[1]["net"], 200000)
+        self.assertEqual(parsed_xau[1]["secondary_net"], -180000)
+        self.assertEqual(parsed_xau[1]["net_pct_oi"], 40.0)
 
-        # 2) TFF Nasdaq (gpe5-46if) both non-_all and _all variants
+        # 2) TFF USTECH100 (gpe5-46if) both non-_all and _all variants
         tff_rows = [
             {
                 "report_date_as_yyyy_mm_dd": "2026-12-08",
@@ -196,8 +225,8 @@ class TestFetchMacroPure(unittest.TestCase):
         self.assertIsNone(gap_item["wow_change"])
 
     def test_divergence_and_alerts_and_json_sanitization(self):
-        # Inverse asset: DFII10 drops (-1.5) and Gold drops (-1.0) -> bullish +2.5
-        self.assertAlmostEqual(fetch_macro.compute_asset_divergence("GOLD", -1.0, -1.5), 2.5)
+        # Inverse asset: DFII10 drops (-1.5) and XAUUSD drops (-1.0) -> bullish +2.5
+        self.assertAlmostEqual(fetch_macro.compute_asset_divergence("XAUUSD", -1.0, -1.5), 2.5)
         # Direct asset: DFII10 rises (+1.5) and DXY drops (-0.5) -> bullish +2.0
         self.assertAlmostEqual(fetch_macro.compute_asset_divergence("DXY", -0.5, 1.5), 2.0)
 
@@ -224,6 +253,8 @@ class TestFetchMacroPure(unittest.TestCase):
         payload = json.loads(sample_path.read_text(encoding="utf-8"))
         self.assertEqual(payload["data_mode"], "sample")
         self.assertEqual(len(payload["series"]), 252)
+        self.assertIn("xauusd", payload["kpis"])
+        self.assertIn("ustech100", payload["kpis"])
         self.assertEqual(payload["cot"]["assets_order"], fetch_macro.ASSETS_ORDER)
         for asset in fetch_macro.ASSETS_ORDER:
             self.assertIn(asset, payload["cot"]["summary"])

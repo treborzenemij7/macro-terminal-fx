@@ -20,11 +20,11 @@ macro-terminal-fx/
 
 | Activo | Código CFTC | Dataset Primario (Fallback) | Grupo Principal | Nota Técnica |
 | :--- | :--- | :--- | :--- | :--- |
-| **Oro (`GOLD`)** | `088691` | Disaggregated `72hh-3qpy` (`6dca-aqww`) | Managed Money | Correlación inversa vs `DFII10` |
-| **Nasdaq-100 (`USTECH100`)** | `209742` | TFF `gpe5-46if` (`6dca-aqww`) | Leveraged Funds | Correlación inversa vs `DFII10` |
-| **US Dollar Index (`DXY`)** | `098662` | TFF `gpe5-46if` (`6dca-aqww`) | Leveraged Funds | Diferencial directo vs `DFII10` |
-| **Euro FX (`EURUSD`)** | `099741` | TFF `gpe5-46if` (`6dca-aqww`) | Leveraged Funds | Correlación inversa vs `DFII10` |
-| **Japanese Yen (`USDJPY`)** | `097741` | TFF `gpe5-46if` (`6dca-aqww`) | Leveraged Funds | Futuro CME en `JPY/USD` (inverso al spot `USD/JPY`) |
+| **`XAUUSD`** | `088691` | Disaggregated `72hh-3qpy` (`6dca-aqww`) | Managed Money | Ticker `XAUUSD=X` (fallback `GC=F`); inversa vs `DFII10` |
+| **`USTECH100`** | `209742` | TFF `gpe5-46if` (`6dca-aqww`) | Leveraged Funds | Ticker `NQ=F` (fallback `^NDX`); inversa vs `DFII10` |
+| **`DXY`** | `098662` | TFF `gpe5-46if` (`6dca-aqww`) | Leveraged Funds | Diferencial directo vs `DFII10` |
+| **`EURUSD`** | `099741` | TFF `gpe5-46if` (`6dca-aqww`) | Leveraged Funds | Correlación inversa vs `DFII10` |
+| **`USDJPY`** | `097741` | TFF `gpe5-46if` (`6dca-aqww`) | Leveraged Funds | Futuro CME en `JPY/USD` (inverso al spot `USD/JPY`) |
 
 Cada semana calcula:
 - **Posición Neta (`Long - Short`)** y **Variación Semanal (`WoW`)**.
