@@ -596,10 +596,11 @@ def sync_telegram_bot_commands(bot_token: str, session: Any = None) -> bool:
         client = requests_mod
 
     commands = [
-        {"command": "start", "description": "Activar bot TRIDENTE"},
+        {"command": "start", "description": "Activar bot TRIDENTE y menú rápido"},
         {"command": "reporte", "description": "Último reporte SMC + Albercas"},
         {"command": "macro", "description": "Sesgo semanal G8 + FRED + COT"},
-        {"command": "ayuda", "description": "Guía rápida de modelos y perfiles"},
+        {"command": "precios", "description": "Precios live y yields de la Terminal"},
+        {"command": "ayuda", "description": "Guía rápida de modelos y horarios"},
     ]
     try:
         resp = client.post(
