@@ -1338,6 +1338,238 @@ class TestFundamentalG8AndTridenteEnhancements(unittest.TestCase):
         cmd_names = [c["command"] for c in captured["commands"]]
         self.assertEqual(cmd_names, ["start", "reporte", "macro", "precios", "ayuda"])
 
+    def test_g8_strength_correlations_and_best_pair_recommendation(self):
+        from html.parser import HTMLParser
+
+        class _HtmlTagChecker(HTMLParser):
+            VOID_TAGS = {"br", "hr", "img"}
+
+            def __init__(self):
+                super().__init__()
+                self.stack = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag not in self.VOID_TAGS:
+                    self.stack.append(tag)
+
+            def handle_endtag(self, tag):
+                if tag in self.VOID_TAGS:
+                    return
+                if not self.stack or self.stack[-1] != tag:
+                    raise AssertionError(f"Tag HTML desbalanceado: esperado {self.stack[-1] if self.stack else None}, recibido </{tag}>")
+                self.stack.pop()
+
+        def _assert_balanced_html(text: str):
+            parser = _HtmlTagChecker()
+            parser.feed(text)
+            parser.close()
+            self.assertEqual(parser.stack, [], f"Tags HTML sin cerrar: {parser.stack}")
+
+        # 1. Mock Yahoo Chart API v8 para fetch_g8_fx_market_closes sin red
+        base_ts = int(datetime(2026, 11, 10, 0, 0, tzinfo=timezone.utc).timestamp())
+        chart_ts = [base_ts + 86400 * i for i in range(25)]
+
+        def _yahoo_chart_handler(url, params=None):
+            close_val = [1.10 + 0.001 * i for i in range(25)]
+            if "USDJPY=X" in url:
+                close_val = [150.0 + 0.25 * i for i in range(25)]
+            return _DummyResponse(
+                200,
+                json_data={
+                    "chart": {
+                        "result": [
+                            {
+                                "timestamp": chart_ts,
+                                "indicators": {"quote": [{"close": close_val}]},
+                            }
+                        ]
+                    }
+                },
+            )
+
+        yahoo_sess = _DummyHttpSession(get_handler=_yahoo_chart_handler)
+        fetched_closes, fx_warnings = fundamental_g8.fetch_g8_fx_market_closes(session=yahoo_sess)
+        self.assertEqual(set(fetched_closes.keys()), set(fundamental_g8.G8_FX_YAHOO_PAIRS.keys()))
+        self.assertEqual(fx_warnings, [])
+        self.assertEqual(len(fetched_closes["EURUSD"]), 25)
+
+        # 2. Serie determinista de 25 dias: GBP sube fuerte, JPY cae fuerte (USDJPY sube),
+        #    AUD y NZD oscilan fuertemente correlacionados positivamente; EUR/CAD/CHF casi planos.
+        dates = [(datetime(2026, 11, 10, tzinfo=timezone.utc) + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(25)]
+        closes = {
+            "EURUSD": [(dates[0], 1.1000)],
+            "GBPUSD": [(dates[0], 1.2500)],
+            "AUDUSD": [(dates[0], 0.6600)],
+            "NZDUSD": [(dates[0], 0.6000)],
+            "USDJPY": [(dates[0], 150.00)],
+            "USDCAD": [(dates[0], 1.3800)],
+            "USDCHF": [(dates[0], 0.8800)],
+        }
+        for i in range(1, 25):
+            d_step = 0.003 + (0.006 if i % 3 == 0 else 0.0) + (0.004 if i % 4 == 0 else 0.0)
+            if i == 24:
+                d_step = 0.013
+            osc = 0.0045 if i % 2 == 0 else -0.0042
+
+            closes["EURUSD"].append((dates[i], round(closes["EURUSD"][-1][1] * (1.0 + (0.0001 if i % 2 == 0 else -0.0001)), 6)))
+            closes["GBPUSD"].append((dates[i], round(closes["GBPUSD"][-1][1] * (1.0 + d_step), 6)))
+            closes["AUDUSD"].append((dates[i], round(closes["AUDUSD"][-1][1] * (1.0 + osc), 6)))
+            closes["NZDUSD"].append((dates[i], round(closes["NZDUSD"][-1][1] * (1.0 + 0.92 * osc), 6)))
+            closes["USDJPY"].append((dates[i], round(closes["USDJPY"][-1][1] * (1.0 + 1.15 * d_step), 6)))
+            closes["USDCAD"].append((dates[i], round(closes["USDCAD"][-1][1] * (1.0 + (0.00015 if i % 2 == 0 else -0.00012)), 6)))
+            closes["USDCHF"].append((dates[i], round(closes["USDCHF"][-1][1] * (1.0 + (-0.0001 if i % 2 == 0 else 0.00012)), 6)))
+
+        base_g8 = {
+            "as_of_utc": "2026-12-15T12:00:00Z",
+            "total_released": 0,
+            "sources_ok": 1,
+            "warnings": [],
+            "currencies": {
+                cur: {
+                    "net_score": 0,
+                    "bias": "NEUTRAL",
+                    "emoji": "⚪",
+                    "bullish_hits": 0,
+                    "bearish_hits": 0,
+                    "neutral_hits": 0,
+                }
+                for cur in fundamental_g8.G8_CURRENCIES
+            },
+            "ranking": list(fundamental_g8.G8_CURRENCIES),
+            "upcoming_high_impact": [],
+            "recent_surprises": [],
+        }
+
+        enriched = fundamental_g8.enrich_g8_report_with_market_strength(base_g8, closes)
+        self.assertTrue(enriched["fx_market_available"])
+        self.assertEqual(set(enriched["currencies"].keys()), set(fundamental_g8.G8_CURRENCIES))
+
+        for cur in fundamental_g8.G8_CURRENCIES:
+            row = enriched["currencies"][cur]
+            self.assertIn("strength_1d_pct", row)
+            self.assertIn("strength_5d_pct", row)
+            self.assertIn("strength_power_pct", row)
+            self.assertGreaterEqual(row["strength_power_pct"], 0.0)
+            self.assertLessEqual(row["strength_power_pct"], 100.0)
+
+        self.assertGreater(enriched["currencies"]["GBP"]["strength_1d_pct"], 0.0)
+        self.assertLess(enriched["currencies"]["JPY"]["strength_1d_pct"], 0.0)
+
+        corrs = enriched["correlations"]
+        self.assertEqual(corrs["window_days"], 20)
+        self.assertEqual(set(corrs["matrix"].keys()), set(fundamental_g8.G8_CURRENCIES))
+        for c1 in fundamental_g8.G8_CURRENCIES:
+            self.assertAlmostEqual(corrs["matrix"][c1][c1], 100.0, places=1)
+            for c2 in fundamental_g8.G8_CURRENCIES:
+                val = corrs["matrix"][c1][c2]
+                self.assertGreaterEqual(val, -100.0)
+                self.assertLessEqual(val, 100.0)
+                self.assertAlmostEqual(val, corrs["matrix"][c2][c1], places=1)
+
+        self.assertGreater(len(corrs["strongest_negative"]), 0)
+        self.assertGreater(len(corrs["strongest_positive"]), 0)
+        self.assertLess(corrs["matrix"]["GBP"]["JPY"], -50.0)
+        self.assertGreater(corrs["matrix"]["AUD"]["NZD"], 70.0)
+
+        recs = enriched["pair_recommendations"]
+        self.assertEqual(recs["total_evaluated"], 28)
+        self.assertLessEqual(len(recs["top_pairs"]), 5)
+        self.assertEqual(recs["best_pair"]["pair"], "GBPJPY")
+        self.assertEqual(recs["best_pair"]["action"], "COMPRA")
+        self.assertIsNotNone(recs["best_buy"])
+        self.assertEqual(recs["best_buy"]["action"], "COMPRA")
+        self.assertIsNotNone(recs["best_sell"])
+        self.assertEqual(recs["best_sell"]["action"], "VENTA")
+
+        # Penalizacion por noticia HIGH inminente (<2h) sobre GBP reduce la confianza de GBPJPY
+        base_g8_news = json.loads(json.dumps(base_g8))
+        base_g8_news["upcoming_high_impact"] = [
+            {"country": "GBP", "title": "UK CPI y/y", "hours_away": 0.8, "impact": "HIGH"}
+        ]
+        enriched_news = fundamental_g8.enrich_g8_report_with_market_strength(base_g8_news, closes)
+        gbpjpy_clean = next(p for p in recs["top_pairs"] if p["pair"] == "GBPJPY")
+        gbpjpy_news = next(p for p in enriched_news["pair_recommendations"]["top_pairs"] if p["pair"] == "GBPJPY")
+        self.assertTrue(gbpjpy_news["imminent_news_risk"])
+        self.assertLess(gbpjpy_news["confidence_pct"], gbpjpy_clean["confidence_pct"])
+
+        # Inversion COT CME para USDJPY (097741 cotiza JPY/USD inverso al spot USD/JPY)
+        closes_usdjpy = {
+            "EURUSD": [(dates[0], 1.1000)],
+            "GBPUSD": [(dates[0], 1.2500)],
+            "AUDUSD": [(dates[0], 0.6600)],
+            "NZDUSD": [(dates[0], 0.6000)],
+            "USDJPY": [(dates[0], 150.00)],
+            "USDCAD": [(dates[0], 1.3800)],
+            "USDCHF": [(dates[0], 0.8800)],
+        }
+        for i in range(1, 25):
+            d_step = 0.002 + (0.0025 if i % 3 == 0 else 0.0) + (0.0015 if i % 4 == 0 else 0.0)
+            if i == 24:
+                d_step = 0.0045
+            for p in ("EURUSD", "GBPUSD", "AUDUSD", "NZDUSD"):
+                closes_usdjpy[p].append((dates[i], round(closes_usdjpy[p][-1][1] * (1.0 - 0.55 * d_step), 6)))
+            for p in ("USDCAD", "USDCHF"):
+                closes_usdjpy[p].append((dates[i], round(closes_usdjpy[p][-1][1] * (1.0 + 0.55 * d_step), 6)))
+            closes_usdjpy["USDJPY"].append((dates[i], round(closes_usdjpy["USDJPY"][-1][1] * (1.0 + 1.5 * d_step), 6)))
+
+        res_no_cot = fundamental_g8.compute_g8_strength_and_correlations(closes_usdjpy, cot_map=None)
+        res_jpy_long_cot = fundamental_g8.compute_g8_strength_and_correlations(
+            closes_usdjpy,
+            cot_map={"USDJPY": {"percentile_52w": 90.0, "inverse_to_spot": True}},
+        )
+        res_jpy_short_cot = fundamental_g8.compute_g8_strength_and_correlations(
+            closes_usdjpy,
+            cot_map={"USDJPY": {"percentile_52w": 10.0, "inverse_to_spot": True}},
+        )
+        px_no = next(p for p in res_no_cot["pair_recommendations"]["top_pairs"] if p["pair"] == "USDJPY")
+        px_long = next(p for p in res_jpy_long_cot["pair_recommendations"]["top_pairs"] if p["pair"] == "USDJPY")
+        px_short = next(p for p in res_jpy_short_cot["pair_recommendations"]["top_pairs"] if p["pair"] == "USDJPY")
+        self.assertEqual(px_no["action"], "COMPRA")
+        self.assertLess(px_long["confidence_pct"], px_no["confidence_pct"])
+        self.assertGreater(px_short["confidence_pct"], px_no["confidence_pct"])
+
+        # 3. Formateo Telegram sesion y semanal con HTML valido y <= 4000 chars
+        weekly_chunks = fundamental_g8.format_weekly_fundamental_telegram(enriched, max_chars=4000)
+        self.assertGreaterEqual(len(weekly_chunks), 1)
+        for ch in weekly_chunks:
+            self.assertLessEqual(len(ch), 4000)
+            _assert_balanced_html(ch)
+        weekly_joined = "\n".join(weekly_chunks)
+        for token in ("Correlaciones de Divisas G8", "Mejor Par del Día", "GBPJPY", "COMPRA", "%"):
+            self.assertIn(token, weekly_joined)
+
+        sess_report = {
+            "session_context": {
+                "session": "LONDRES",
+                "session_label": "Apertura Londres",
+                "ny_time": "2026-12-15 03:00 EST",
+                "london_time": "2026-12-15 08:00 GMT",
+                "caracas_time": "2026-12-15 04:00 VET",
+            },
+            "macro_context": {
+                "fred_mode": "JSON API Oficial",
+                "real_yield_10y": 1.95,
+                "real_yield_z": -0.5,
+                "breakeven_10y": 2.30,
+            },
+            "g8_report": enriched,
+            "assets": [],
+            "warnings": [],
+        }
+        sess_chunks = session_alerts.format_telegram_messages(sess_report, max_chars=4000)
+        self.assertGreaterEqual(len(sess_chunks), 1)
+        for ch in sess_chunks:
+            self.assertLessEqual(len(ch), 4000)
+            _assert_balanced_html(ch)
+        sess_joined = "\n".join(sess_chunks)
+        for token in ("Semáforo Fundamental G8", "Correlación Divisas G8", "Mejor Par del Día", "GBPJPY", "COMPRA"):
+            self.assertIn(token, sess_joined)
+
+        # 4. Contrato UI en Glassy Dashboard V2 (index.html)
+        html_text = (REPO_DIR / "index.html").read_text(encoding="utf-8")
+        for ui_marker in ("g8Panel", "g8BestPairBox", "g8StrengthGrid", "g8CorrelationsBox", "renderG8Matrix"):
+            self.assertIn(ui_marker, html_text)
+
 
 if __name__ == "__main__":
     unittest.main()
