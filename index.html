@@ -1,0 +1,2236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Macro Quant Terminal FX | Real Yields, CFTC COT 52s &amp; Filtro NY</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-base: #07080A;
+      --bg-panel: #0E1117;
+      --bg-elevated: #141923;
+      --bg-input: #0B0E14;
+      --border-subtle: #1E2430;
+      --border-strong: #2C3546;
+      --text-primary: #F3F4F6;
+      --text-secondary: #C5CDD8;
+      --text-muted: #8B949E;
+      --accent-gold: #D5A54E;
+      --accent-gold-bright: #F4D58D;
+      --accent-cyan: #3CC4CB;
+      --accent-green: #2BB686;
+      --accent-red: #EF4444;
+      --accent-amber: #F59E0B;
+      --radius-md: 10px;
+      --radius-sm: 6px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      scrollbar-width: thin;
+      scrollbar-color: #2C3546 #07080A;
+    }
+
+    body {
+      background:
+        radial-gradient(ellipse 90% 40% at 50% -10%, rgba(213, 165, 78, 0.08), transparent 65%),
+        radial-gradient(ellipse 60% 30% at 88% 4%, rgba(60, 196, 203, 0.06), transparent 60%),
+        var(--bg-base);
+      color: var(--text-primary);
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.45;
+      min-height: 100vh;
+      padding: 18px 22px 42px;
+      accent-color: var(--accent-gold);
+    }
+
+    a, button, select, input, textarea {
+      font-family: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent-cyan);
+      outline-offset: 2px;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .shell {
+      max-width: 1520px;
+      margin: 0 auto;
+    }
+
+    /* Topbar & Art Direction */
+    .topbar {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 20px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      margin-bottom: 16px;
+    }
+
+    .topbar-glow {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 14% 10%, rgba(244, 213, 141, 0.22), transparent 44%),
+                  radial-gradient(circle at 86% 20%, rgba(60, 196, 203, 0.16), transparent 42%);
+      mix-blend-mode: screen;
+      pointer-events: none;
+    }
+
+    .brand-col {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .eyebrow {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-title {
+      font-size: clamp(1.2rem, 2vw, 1.55rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.05;
+      text-transform: uppercase;
+      background: linear-gradient(110deg, #F8E5B0 0%, #D5A54E 52%, #9C7125 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border: 1px solid transparent;
+    }
+
+    .badge-live {
+      background: rgba(43, 182, 134, 0.14);
+      color: var(--accent-green);
+      border-color: rgba(43, 182, 134, 0.35);
+    }
+
+    .badge-demo {
+      background: rgba(245, 158, 11, 0.14);
+      color: var(--accent-amber);
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    .badge-ny {
+      background: rgba(60, 196, 203, 0.12);
+      color: var(--accent-cyan);
+      border-color: rgba(60, 196, 203, 0.35);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      display: inline-block;
+    }
+
+    .controls {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .control-label {
+      font-size: 0.66rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+    }
+
+    select, button, input[type="text"], textarea {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      font-size: 0.84rem;
+      transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    select, button {
+      padding: 7px 12px;
+      min-height: 36px;
+    }
+
+    button {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-weight: 600;
+    }
+
+    button:hover:not(:disabled), select:hover {
+      border-color: var(--accent-gold);
+    }
+
+    button:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(213, 165, 78, 0.22), rgba(213, 165, 78, 0.08));
+      border-color: rgba(213, 165, 78, 0.55);
+      color: var(--accent-gold-bright);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, rgba(213, 165, 78, 0.32), rgba(213, 165, 78, 0.14));
+      border-color: var(--accent-gold-bright);
+    }
+
+    .btn-toggle[aria-pressed="true"] {
+      background: rgba(60, 196, 203, 0.16);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    .btn-sm {
+      min-height: 28px;
+      padding: 4px 9px;
+      font-size: 0.75rem;
+    }
+
+    .spinner {
+      width: 13px;
+      height: 13px;
+      border: 2px solid rgba(244, 213, 141, 0.3);
+      border-top-color: var(--accent-gold-bright);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      display: none;
+    }
+
+    .is-loading .spinner {
+      display: inline-block;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Warning & Status Banners */
+    .banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      margin-bottom: 14px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(245, 158, 11, 0.09);
+      border-color: rgba(245, 158, 11, 0.35);
+      color: #FDE68A;
+    }
+
+    .banner.visible {
+      display: flex;
+    }
+
+    .status-toast {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      z-index: 60;
+      max-width: 400px;
+      padding: 11px 15px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      font-size: 0.82rem;
+      color: var(--text-primary);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .status-toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .status-toast.ok { border-color: rgba(43, 182, 134, 0.65); }
+    .status-toast.err { border-color: rgba(239, 68, 68, 0.7); }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .kpi-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 13px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .kpi-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kpi-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .kpi-delta {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .kpi-value {
+      font-size: 1.48rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-sub {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    .gold { color: var(--accent-gold); }
+    .cyan { color: var(--accent-cyan); }
+    .green { color: var(--accent-green); }
+    .red { color: var(--accent-red); }
+    .amber { color: var(--accent-amber); }
+
+    .pos-bg { background: rgba(43, 182, 134, 0.14); color: var(--accent-green); }
+    .neg-bg { background: rgba(239, 68, 68, 0.14); color: var(--accent-red); }
+    .neu-bg { background: rgba(139, 148, 158, 0.14); color: var(--text-muted); }
+
+    /* Chart Panels */
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .panel-title {
+      font-size: 0.94rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--text-primary);
+    }
+
+    .panel-subtitle {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    #mainChart { width: 100%; height: 390px; }
+    #divChart { width: 100%; height: 210px; }
+    #cotChart { width: 100%; height: 275px; }
+
+    .chart-fallback {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      min-height: 160px;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      padding: 20px;
+      text-align: center;
+    }
+
+    /* CFTC COT 5-Asset Matrix */
+    .cot-matrix {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .cot-card {
+      text-align: left;
+      width: 100%;
+      padding: 12px 14px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: stretch;
+      min-height: auto;
+      font-weight: 400;
+    }
+
+    .cot-card.active {
+      border-color: var(--accent-gold);
+      box-shadow: inset 0 0 0 1px rgba(213, 165, 78, 0.35);
+      background: linear-gradient(180deg, rgba(213, 165, 78, 0.08), var(--bg-elevated));
+    }
+
+    .cot-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .cot-asset-name {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .cot-code {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .cot-numbers {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .cot-net {
+      font-size: 1.15rem;
+      font-weight: 800;
+    }
+
+    .cot-wow {
+      font-size: 0.76rem;
+      font-weight: 600;
+    }
+
+    .pctl-track {
+      width: 100%;
+      height: 7px;
+      background: #0A0D12;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .pctl-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .cot-card-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    .cot-detail-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      padding: 11px 14px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      margin-bottom: 12px;
+      font-size: 0.78rem;
+    }
+
+    .cot-detail-item span {
+      display: block;
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .cot-detail-item strong {
+      font-size: 0.88rem;
+      color: var(--text-primary);
+    }
+
+    .inverse-banner {
+      display: none;
+      margin-bottom: 12px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(60, 196, 203, 0.08);
+      border: 1px solid rgba(60, 196, 203, 0.3);
+      color: #A5F3FC;
+      font-size: 0.78rem;
+    }
+
+    .inverse-banner.visible { display: block; }
+
+    /* NY Session & Weekly Checklist Workspace */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 16px;
+    }
+
+    .col-left { grid-column: span 6; }
+    .col-right { grid-column: span 6; }
+
+    @media (max-width: 1100px) {
+      .col-left, .col-right { grid-column: span 12; }
+    }
+
+    .subcard {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .subcard:last-child { margin-bottom: 0; }
+
+    .subcard-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .subcard-title {
+      font-size: 0.84rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--accent-gold-bright);
+    }
+
+    /* Weekly Bias Table */
+    .bias-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bias-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 1.15fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 10px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+    }
+
+    @media (max-width: 680px) {
+      .bias-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .bias-asset {
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .bias-asset small {
+      display: block;
+      font-weight: 500;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+
+    .seg-group {
+      display: inline-flex;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: var(--bg-panel);
+    }
+
+    .seg-btn {
+      border: none;
+      border-radius: 0;
+      min-height: 28px;
+      padding: 4px 8px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      background: transparent;
+      flex: 1;
+    }
+
+    .seg-btn + .seg-btn {
+      border-left: 1px solid var(--border-subtle);
+    }
+
+    .seg-btn[aria-pressed="true"][data-bias="ALCISTA"] {
+      background: rgba(43, 182, 134, 0.22);
+      color: var(--accent-green);
+    }
+
+    .seg-btn[aria-pressed="true"][data-bias="NEUTRO"] {
+      background: rgba(139, 148, 158, 0.22);
+      color: var(--text-primary);
+    }
+
+    .seg-btn[aria-pressed="true"][data-bias="BAJISTA"] {
+      background: rgba(239, 68, 68, 0.22);
+      color: var(--accent-red);
+    }
+
+    .bias-note-input, .alert-input {
+      width: 100%;
+      padding: 6px 9px;
+      background: var(--bg-panel);
+      font-size: 0.78rem;
+    }
+
+    /* Checklists */
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .progress-track {
+      flex: 1;
+      height: 7px;
+      background: var(--bg-input);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent-cyan), var(--accent-green));
+      transition: width 0.2s ease;
+    }
+
+    .checklist {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 7px 9px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.81rem;
+    }
+
+    .check-item input[type="checkbox"] {
+      margin-top: 3px;
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .check-item label {
+      cursor: pointer;
+      flex: 1;
+      color: var(--text-secondary);
+    }
+
+    .check-item.checked label {
+      color: var(--text-muted);
+      text-decoration: line-through;
+    }
+
+    textarea.thesis-box {
+      width: 100%;
+      min-height: 86px;
+      padding: 9px 11px;
+      background: var(--bg-input);
+      resize: vertical;
+      font-size: 0.82rem;
+    }
+
+    /* Semaphore & Alerts */
+    .semaphore {
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border: 1px solid transparent;
+    }
+
+    .sem-green {
+      background: rgba(43, 182, 134, 0.16);
+      color: var(--accent-green);
+      border-color: rgba(43, 182, 134, 0.45);
+    }
+
+    .sem-amber {
+      background: rgba(245, 158, 11, 0.16);
+      color: var(--accent-amber);
+      border-color: rgba(245, 158, 11, 0.45);
+    }
+
+    .sem-red {
+      background: rgba(239, 68, 68, 0.16);
+      color: var(--accent-red);
+      border-color: rgba(239, 68, 68, 0.45);
+    }
+
+    .alert-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+
+    .alert-card {
+      padding: 9px 11px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--accent-gold);
+      border-radius: var(--radius-sm);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 0.79rem;
+    }
+
+    .alert-card.sev-HIGH { border-left-color: var(--accent-red); }
+    .alert-card.sev-MEDIUM { border-left-color: var(--accent-amber); }
+
+    .alert-title {
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 2px;
+    }
+
+    .alert-desc {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+
+    .alert-form {
+      display: grid;
+      grid-template-columns: 110px 140px 100px 1fr auto;
+      gap: 7px;
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 780px) {
+      .alert-form {
+        grid-template-columns: 1fr 1fr;
+      }
+      .alert-form .alert-input {
+        grid-column: span 2;
+      }
+    }
+
+    .log-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .empty-note {
+      padding: 14px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.79rem;
+      border: 1px dashed var(--border-subtle);
+      border-radius: var(--radius-sm);
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- TOPBAR -->
+    <header class="topbar">
+      <div class="topbar-glow" aria-hidden="true"></div>
+      <div class="brand-col">
+        <div class="eyebrow">
+          <span>MACRO QUANT TERMINAL FX // INTERMARKET &amp; REAL YIELDS</span>
+          <span class="badge badge-ny tabular" id="nyClockBadge">NY --:--:-- EST</span>
+          <span class="badge badge-demo" id="dataModeBadge"><span class="dot"></span> CARGANDO</span>
+        </div>
+        <h1 class="brand-title">Macro Institutional Terminal · COT 52W &amp; Pre-NY Desk</h1>
+        <div class="meta-row">
+          <span id="lastUpdated">Conectando con backend FastAPI...</span>
+          <span id="storageSavedIndicator" class="tabular"></span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="control-group">
+          <label class="control-label" for="assetSelector">Activo Principal</label>
+          <select id="assetSelector">
+            <option value="XAUUSD">XAUUSD (Spot / GC=F) · 088691</option>
+            <option value="USTECH100">USTECH100 (NQ=F / ^NDX) · 209742</option>
+            <option value="DXY">DXY (Índice Dólar) · 098662</option>
+            <option value="EURUSD">EUR/USD (Euro FX) · 099741</option>
+            <option value="USDJPY">USD/JPY (Yen CME) · 097741</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label" for="rangeSelector">Horizonte</label>
+          <select id="rangeSelector">
+            <option value="63">3 Meses (63d)</option>
+            <option value="126">6 Meses (126d)</option>
+            <option value="252" selected>1 Año (252d / 52s)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Eje Real Yield</span>
+          <button type="button" id="invertYieldBtn" class="btn-toggle" aria-pressed="false">
+            Invertir DFII10
+          </button>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Pipeline Live</span>
+          <button type="button" id="refreshBtn" class="btn-primary">
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="refreshBtnText">Actualizar en Vivo</span>
+          </button>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Sesión NY</span>
+          <button type="button" id="jumpNyBtn">
+            Filtro Pre-NY <span class="badge badge-live tabular" id="nyAlertCountBadge">0</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div id="warningBanner" class="banner" role="alert">
+      <span id="warningText"></span>
+      <button type="button" id="dismissWarningBtn" class="btn-sm">Ocultar</button>
+    </div>
+
+    <main>
+      <!-- KPI GRID -->
+      <section class="kpi-grid" aria-label="Indicadores clave macro">
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-title">XAUUSD</span>
+            <span class="kpi-delta neu-bg tabular" id="kpi-xauusd-chg">--</span>
+          </div>
+          <div class="kpi-value gold tabular" id="kpi-xauusd">--</div>
+          <div class="kpi-sub">XAUUSD=X / GC=F · CFTC 088691</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-title">DXY (Índice Dólar)</span>
+            <span class="kpi-delta neu-bg tabular" id="kpi-dxy-chg">--</span>
+          </div>
+          <div class="kpi-value tabular" id="kpi-dxy">--</div>
+          <div class="kpi-sub">ICE DX-Y.NYB · Código CFTC 098662</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-title">USTECH100</span>
+            <span class="kpi-delta neu-bg tabular" id="kpi-ustech100-chg">--</span>
+          </div>
+          <div class="kpi-value tabular" id="kpi-ustech100">--</div>
+          <div class="kpi-sub">CME NQ=F / ^NDX · CFTC 209742</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-title">Bono Nominal US10Y</span>
+            <span class="kpi-delta neu-bg tabular" id="kpi-breakeven">BE --</span>
+          </div>
+          <div class="kpi-value tabular" id="kpi-us10y">--</div>
+          <div class="kpi-sub">Treasury 10Y (^TNX) vs Inflación T10YIE</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-title">Tipo Real 10Y (TIPS)</span>
+            <span class="kpi-delta neu-bg tabular" id="kpi-real-z">Z --</span>
+          </div>
+          <div class="kpi-value cyan tabular" id="kpi-real">--</div>
+          <div class="kpi-sub">FRED DFII10 · Driver Estructural</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-title" id="kpi-cot-title">COT Activo (XAUUSD)</span>
+            <span class="kpi-delta neu-bg tabular" id="kpi-cot-pctl">Pctl --</span>
+          </div>
+          <div class="kpi-value green tabular" id="kpi-cot">--</div>
+          <div class="kpi-sub tabular" id="kpi-cot-sub">Managed Money · Percentil 52s</div>
+        </article>
+      </section>
+
+      <!-- MAIN DUAL AXIS CHART -->
+      <section class="panel" aria-label="Gráfico de correlación intermercado">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title" id="mainChartTitle">Correlación Estructural: Activo vs. Rendimiento Real 10Y (DFII10)</h2>
+            <p class="panel-subtitle" id="mainChartSubtitle">Sincronizado con Divergencia Z-Score y Posicionamiento CFTC COT 52 Semanas</p>
+          </div>
+          <span class="badge badge-ny tabular" id="spotReadout">Spot: --</span>
+        </div>
+        <div id="mainChart"></div>
+      </section>
+
+      <!-- DIVERGENCE SCORE CHART -->
+      <section class="panel" aria-label="Índice de divergencia institucional">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title" id="divChartTitle">Índice de Divergencia Institucional (Z-Score 20d — Asimetría ≥ ±1.5σ)</h2>
+            <p class="panel-subtitle" id="divFormulaSub">Regla adaptativa según correlación directa o inversa frente a DFII10</p>
+          </div>
+          <span class="badge neu-bg tabular" id="divLatestBadge">Score: --</span>
+        </div>
+        <div id="divChart"></div>
+      </section>
+
+      <!-- CFTC COT 5-ASSET PANEL + SYNCHRONIZED CHART -->
+      <section class="panel" id="cotPanel" aria-label="Posicionamiento CFTC COT 52 semanas">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Posicionamiento CFTC COT Completo · Percentiles Históricos de 52 Semanas</h2>
+            <p class="panel-subtitle">Haz clic en cualquier contrato para sincronizar todo el terminal (088691 · 209742 · 098662 · 099741 · 097741)</p>
+          </div>
+          <span class="badge neu-bg tabular" id="cotDatasetBadge">CFTC Socrata API</span>
+        </div>
+
+        <div id="cotMatrix" class="cot-matrix"></div>
+
+        <div id="cotInverseBanner" class="inverse-banner">
+          <strong>Nota de Convención CME (097741):</strong> Los futuros de Yen Japonés en CME cotizan en <em>JPY/USD</em> (inverso al par spot <em>USD/JPY</em>). Un Neto Largo elevado en Leveraged Funds indica posicionamiento alcista sobre el Yen (presión bajista en USD/JPY).
+        </div>
+
+        <div id="cotDetailStrip" class="cot-detail-strip tabular">
+          <div class="cot-detail-item"><span>Contrato / Reporte</span><strong id="cotMetaName">--</strong></div>
+          <div class="cot-detail-item"><span>Fecha Corte CFTC</span><strong id="cotMetaDate">--</strong></div>
+          <div class="cot-detail-item"><span>Largos / Cortos</span><strong id="cotMetaLS">--</strong></div>
+          <div class="cot-detail-item"><span>Open Interest (% Neto)</span><strong id="cotMetaOI">--</strong></div>
+          <div class="cot-detail-item"><span>Percentil 52s / Índice</span><strong id="cotMetaPctl">--</strong></div>
+          <div class="cot-detail-item"><span>Rango 52 Semanas</span><strong id="cotMetaRange">--</strong></div>
+        </div>
+
+        <div id="cotChart"></div>
+      </section>
+
+      <!-- WEEKLY CHECKLIST & PRE-NY FILTER MODULE -->
+      <section class="panel" id="nySessionSection" aria-label="Checklist semanal y filtro diario pre-Nueva York">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Checklist Semanal, Sesgo Macro &amp; Filtro Diario Pre-Sesión Nueva York</h2>
+            <p class="panel-subtitle">Persistencia automática local en el navegador (localStorage) · Operativa disciplinada pre-08:30 EST</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="exportStateBtn" class="btn-sm">Exportar JSON</button>
+            <button type="button" id="importStateBtn" class="btn-sm">Importar JSON</button>
+            <input type="file" id="importFileInput" accept=".json,application/json" style="display:none;" />
+          </div>
+        </div>
+
+        <div class="workspace-grid">
+          <!-- LEFT COLUMN: WEEKLY BIAS + WEEKLY CHECKLIST -->
+          <div class="col-left">
+            <div class="subcard">
+              <div class="subcard-head">
+                <span class="subcard-title">Sesgo Semanal por Activo · <span id="isoWeekBadge" class="tabular">--</span></span>
+                <button type="button" id="resetWeekBtn" class="btn-sm">Reiniciar Semana</button>
+              </div>
+              <div id="weeklyBiasList" class="bias-list"></div>
+            </div>
+
+            <div class="subcard">
+              <div class="subcard-head">
+                <span class="subcard-title">Checklist Macro Semanal</span>
+                <span id="weeklyProgressLabel" class="badge neu-bg tabular">0 / 6</span>
+              </div>
+              <div class="progress-wrap">
+                <div class="progress-track">
+                  <div class="progress-fill" id="weeklyProgressFill" style="width: 0%;"></div>
+                </div>
+              </div>
+              <ul class="checklist" id="weeklyChecklist"></ul>
+            </div>
+
+            <div class="subcard">
+              <div class="subcard-head">
+                <label class="subcard-title" for="weeklyThesisInput">Tesis Macro Semanal &amp; Catalizadores Clave</label>
+              </div>
+              <textarea
+                id="weeklyThesisInput"
+                class="thesis-box"
+                placeholder="Ej.: DFII10 rompiendo a la baja 1.90% con COT XAUUSD en percentil alto; priorizar compras en retrocesos hacia soporte diario antes de apertura NY..."
+              ></textarea>
+            </div>
+          </div>
+
+          <!-- RIGHT COLUMN: AUTO ALERTS + PRE-NY FILTER + DIVERGENCE LOG -->
+          <div class="col-right">
+            <div class="subcard">
+              <div class="subcard-head">
+                <span class="subcard-title">Alertas Automáticas Detectadas (Motor Quant + COT)</span>
+                <span id="autoAlertBadge" class="badge neu-bg tabular">0 señales</span>
+              </div>
+              <div id="autoAlertsList" class="alert-feed"></div>
+            </div>
+
+            <div class="subcard">
+              <div class="subcard-head">
+                <div>
+                  <span class="subcard-title">Filtro Diario Pre-NY · <span id="nyTodayBadge" class="tabular">--</span></span>
+                </div>
+                <div style="display:flex; gap:8px; align-items:center;">
+                  <span id="nySemaphore" class="semaphore sem-red">NO OPERAR (0/5)</span>
+                  <button type="button" id="resetDayBtn" class="btn-sm">Reiniciar Día</button>
+                </div>
+              </div>
+              <div class="progress-wrap">
+                <div class="progress-track">
+                  <div class="progress-fill" id="dailyProgressFill" style="width: 0%;"></div>
+                </div>
+                <span id="dailyProgressLabel" class="tabular" style="font-size:0.78rem; color:var(--text-muted);">0/5</span>
+              </div>
+              <ul class="checklist" id="dailyChecklist"></ul>
+            </div>
+
+            <div class="subcard">
+              <div class="subcard-head">
+                <span class="subcard-title">Bitácora de Alertas de Divergencia (Pre-NY)</span>
+                <button type="button" id="clearAlertsBtn" class="btn-sm">Limpiar Resueltas</button>
+              </div>
+              <form id="divergenceForm" class="alert-form">
+                <select id="alertAssetInput" aria-label="Activo de la alerta">
+                  <option value="XAUUSD">XAUUSD</option>
+                  <option value="USTECH100">USTECH100</option>
+                  <option value="DXY">DXY</option>
+                  <option value="EURUSD">EURUSD</option>
+                  <option value="USDJPY">USDJPY</option>
+                </select>
+                <select id="alertTypeInput" aria-label="Tipo de alerta">
+                  <option value="Divergencia DFII10">Divergencia DFII10</option>
+                  <option value="Extremo COT 52s">Extremo COT 52s</option>
+                  <option value="Desacople DXY/XAUUSD">Desacople DXY/XAUUSD</option>
+                  <option value="Sweep Pre-NY">Sweep Pre-NY</option>
+                </select>
+                <select id="alertBiasInput" aria-label="Sesgo de la alerta">
+                  <option value="ALCISTA">ALCISTA</option>
+                  <option value="BAJISTA">BAJISTA</option>
+                  <option value="NEUTRO">NEUTRO</option>
+                </select>
+                <input
+                  type="text"
+                  id="alertNoteInput"
+                  class="alert-input"
+                  placeholder="Nota técnica, nivel de invalidación o trigger NY..."
+                  aria-label="Nota de alerta de divergencia"
+                />
+                <button type="submit" class="btn-primary btn-sm">Registrar</button>
+              </form>
+              <div id="savedAlertsList" class="alert-feed"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const ASSETS_ORDER = ['XAUUSD', 'USTECH100', 'DXY', 'EURUSD', 'USDJPY'];
+      const ASSET_NAMES = {
+        XAUUSD: 'XAUUSD (Spot / GC=F)',
+        USTECH100: 'USTECH100 (NQ=F / ^NDX)',
+        DXY: 'US Dollar Index (DXY)',
+        EURUSD: 'EUR/USD (CME Euro FX)',
+        USDJPY: 'USD/JPY (CME Yen)'
+      };
+
+      const WEEKLY_ITEMS = [
+        { id: 'wk_dfii10', text: 'Revisar tendencia estructural DFII10 (Tipo Real 10Y) y Breakeven T10YIE' },
+        { id: 'wk_cot_all', text: 'Auditar percentiles 52s CFTC COT en XAUUSD (088691), USTECH100 (209742), DXY (098662), EURUSD (099741) y USDJPY (097741)' },
+        { id: 'wk_calendar', text: 'Mapear calendario macro de alto impacto (CPI, NFP, FOMC, PCE, subastas 10Y/30Y)' },
+        { id: 'wk_htf_zones', text: 'Definir sesgo semanal y zonas de liquidez HTF (Weekly / Daily)' },
+        { id: 'wk_div_scan', text: 'Identificar activos con divergencia Z-Score ≥ ±1.5σ para setups asimétricos' },
+        { id: 'wk_risk_cap', text: 'Establecer riesgo máximo semanal y nivel de invalidación por activo' }
+      ];
+
+      const DAILY_ITEMS = [
+        { id: 'dy_corr', text: 'Verificar correlación en vivo Activo vs DFII10 y DXY antes de las 08:30 EST' },
+        { id: 'dy_news', text: 'Revisar noticias USD / discursos Fed (ventanas 08:30 y 10:00 EST)' },
+        { id: 'dy_div_filter', text: 'Confirmar ausencia de divergencia contraria > ±1.5σ frente a mi dirección' },
+        { id: 'dy_cot_align', text: 'Validar confluencia entre sesgo semanal y posicionamiento COT 52s' },
+        { id: 'dy_rr_plan', text: 'Definir precio de entrada, Stop Loss de invalidación y ratio R:R ≥ 1:2' }
+      ];
+
+      const STORAGE_KEY = 'macro_terminal_fx_state_v1';
+
+      let globalData = null;
+      let invertRealYield = false;
+      let mainChart = null;
+      let divChart = null;
+      let cotChart = null;
+      let toastTimer = null;
+
+      function getNyParts(date = new Date()) {
+        const fmt = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/New_York',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+          weekday: 'short'
+        });
+        const parts = Object.fromEntries(fmt.formatToParts(date).map(p => [p.type, p.value]));
+        const hourNum = Number(parts.hour === '24' ? '0' : parts.hour);
+        const minNum = Number(parts.minute);
+        return {
+          dateStr: `${parts.year}-${parts.month}-${parts.day}`,
+          timeStr: `${parts.hour === '24' ? '00' : parts.hour}:${parts.minute}:${parts.second}`,
+          hour: hourNum,
+          minute: minNum,
+          weekday: parts.weekday
+        };
+      }
+
+      function getIsoWeekKey(date = new Date()) {
+        const tmp = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+        const dayNum = tmp.getUTCDay() || 7;
+        tmp.setUTCDate(tmp.getUTCDate() + 4 - dayNum);
+        const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+        const weekNo = Math.ceil((((tmp - yearStart) / 86400000) + 1) / 7);
+        return `${tmp.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+      }
+
+      function createDefaultState() {
+        const ny = getNyParts();
+        const weeklyBias = {};
+        ASSETS_ORDER.forEach(a => {
+          weeklyBias[a] = { bias: 'NEUTRO', keyLevel: '' };
+        });
+        return {
+          version: 1,
+          weekKey: getIsoWeekKey(),
+          dayKey: ny.dateStr,
+          weeklyBias,
+          weeklyChecks: {},
+          weeklyThesis: '',
+          dailyChecks: {},
+          divergenceAlerts: []
+        };
+      }
+
+      function loadUserState() {
+        const fallback = createDefaultState();
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return fallback;
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object') return fallback;
+          const rawBias = { ...(parsed.weeklyBias || {}) };
+          if (rawBias.GOLD && !rawBias.XAUUSD) {
+            rawBias.XAUUSD = rawBias.GOLD;
+          }
+          delete rawBias.GOLD;
+
+          const rawAlerts = Array.isArray(parsed.divergenceAlerts) ? parsed.divergenceAlerts : [];
+          const migratedAlerts = rawAlerts.map(a => (
+            a && a.asset === 'GOLD' ? { ...a, asset: 'XAUUSD' } : a
+          ));
+
+          const merged = {
+            ...fallback,
+            ...parsed,
+            weeklyBias: { ...fallback.weeklyBias, ...rawBias },
+            weeklyChecks: { ...(parsed.weeklyChecks || {}) },
+            dailyChecks: { ...(parsed.dailyChecks || {}) },
+            divergenceAlerts: migratedAlerts
+          };
+          ASSETS_ORDER.forEach(a => {
+            if (!merged.weeklyBias[a] || typeof merged.weeklyBias[a] !== 'object') {
+              merged.weeklyBias[a] = { bias: 'NEUTRO', keyLevel: '' };
+            }
+          });
+          return merged;
+        } catch {
+          return fallback;
+        }
+      }
+
+      let userState = loadUserState();
+
+      function saveUserState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(userState));
+          const now = new Date().toLocaleTimeString('es-ES', { hour12: false });
+          document.getElementById('storageSavedIndicator').textContent = `· Checklist guardado (${now})`;
+        } catch {
+          document.getElementById('storageSavedIndicator').textContent = '· No se pudo acceder a localStorage';
+        }
+      }
+
+      function showToast(message, kind = 'ok') {
+        const el = document.getElementById('statusToast');
+        el.textContent = message;
+        el.className = `status-toast show ${kind}`;
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.remove('show');
+        }, 4200);
+      }
+
+      function updateNyClock() {
+        const ny = getNyParts();
+        const isWeekend = ny.weekday === 'Sat' || ny.weekday === 'Sun';
+        const mins = ny.hour * 60 + ny.minute;
+        let sessionLabel = 'POST-NY / ASIA-LONDRES';
+        if (!isWeekend) {
+          if (mins < 510) sessionLabel = 'PRE-NY FILTRO ACTIVO';
+          else if (mins < 960) sessionLabel = 'SESIÓN NY ABIERTA';
+        }
+        document.getElementById('nyClockBadge').textContent = `NY ${ny.timeStr} EST · ${sessionLabel}`;
+        document.getElementById('nyTodayBadge').textContent = ny.dateStr;
+      }
+
+      function formatAssetPrice(asset, val) {
+        if (val === null || val === undefined || Number.isNaN(Number(val))) return '--';
+        const num = Number(val);
+        if (asset === 'XAUUSD') return `$${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        if (asset === 'EURUSD') return num.toFixed(4);
+        if (asset === 'USDJPY' || asset === 'DXY') return num.toFixed(2);
+        return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      function formatSigned(val, suffix = '') {
+        if (val === null || val === undefined || Number.isNaN(Number(val))) return '--';
+        const n = Number(val);
+        const sign = n > 0 ? '+' : '';
+        return `${sign}${n.toLocaleString('en-US')}${suffix}`;
+      }
+
+      function setDeltaPill(elId, pctVal, suffix = '%') {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        if (pctVal === null || pctVal === undefined || Number.isNaN(Number(pctVal))) {
+          el.textContent = '--';
+          el.className = 'kpi-delta neu-bg tabular';
+          return;
+        }
+        const n = Number(pctVal);
+        el.textContent = `${n > 0 ? '+' : ''}${n.toFixed(2)}${suffix}`;
+        el.className = `kpi-delta tabular ${n > 0 ? 'pos-bg' : n < 0 ? 'neg-bg' : 'neu-bg'}`;
+      }
+
+      function pctlColor(pctl) {
+        if (pctl === null || pctl === undefined) return '#6B7280';
+        if (pctl >= 85) return '#2BB686';
+        if (pctl >= 65) return '#3CC4CB';
+        if (pctl <= 15) return '#EF4444';
+        if (pctl <= 35) return '#F59E0B';
+        return '#8B949E';
+      }
+
+      function regimePillClass(regime) {
+        if (regime === 'EXTREME_LONG' || regime === 'BULLISH') return 'pos-bg';
+        if (regime === 'EXTREME_SHORT' || regime === 'BEARISH') return 'neg-bg';
+        return 'neu-bg';
+      }
+
+      function initCharts() {
+        if (typeof window.echarts === 'undefined') {
+          ['mainChart', 'divChart', 'cotChart'].forEach(id => {
+            const box = document.getElementById(id);
+            box.textContent = '';
+            const msg = document.createElement('div');
+            msg.className = 'chart-fallback';
+            msg.textContent = 'ECharts CDN no disponible sin conexión externa. Los KPIs, la Matriz CFTC COT, el Checklist Semanal y el Filtro Pre-NY siguen completamente operativos.';
+            box.appendChild(msg);
+          });
+          return false;
+        }
+        if (!mainChart) {
+          mainChart = echarts.init(document.getElementById('mainChart'));
+          divChart = echarts.init(document.getElementById('divChart'));
+          cotChart = echarts.init(document.getElementById('cotChart'));
+          echarts.connect([mainChart, divChart, cotChart]);
+          window.addEventListener('resize', () => {
+            if (mainChart) mainChart.resize();
+            if (divChart) divChart.resize();
+            if (cotChart) cotChart.resize();
+          });
+        }
+        return true;
+      }
+
+      async function loadDashboard() {
+        try {
+          const res = await fetch(`/api/data?t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          globalData = await res.json();
+          applyPayloadToUI();
+        } catch (err) {
+          document.getElementById('lastUpdated').textContent = `Error conectando con /api/data (${err.message}). Verifica que server.py esté activo.`;
+          showToast(`No se pudieron cargar los datos: ${err.message}`, 'err');
+        }
+      }
+
+      async function refreshLive() {
+        const btn = document.getElementById('refreshBtn');
+        const txt = document.getElementById('refreshBtnText');
+        btn.disabled = true;
+        btn.classList.add('is-loading');
+        txt.textContent = 'Descargando FRED/COT...';
+
+        try {
+          const res = await fetch('/api/refresh', { method: 'POST' });
+          const body = await res.json();
+          if (res.status === 409) {
+            showToast(body.detail || 'Ya hay una actualización en curso.', 'err');
+            return;
+          }
+          if (!res.ok) {
+            throw new Error(body.detail || `Error HTTP ${res.status}`);
+          }
+          if (body && body.data) {
+            globalData = body.data;
+            applyPayloadToUI();
+          } else {
+            await loadDashboard();
+          }
+          const warnCount = (body.warnings || []).length;
+          showToast(
+            `Datos actualizados en ${body.duration_sec || '--'}s` +
+              (warnCount ? ` (${warnCount} aviso${warnCount > 1 ? 's' : ''})` : ' sin errores.'),
+            'ok'
+          );
+        } catch (err) {
+          showToast(`Fallo al refrescar en vivo: ${err.message}`, 'err');
+        } finally {
+          btn.disabled = false;
+          btn.classList.remove('is-loading');
+          txt.textContent = 'Actualizar en Vivo';
+        }
+      }
+
+      function applyPayloadToUI() {
+        if (!globalData) return;
+
+        const mode = (globalData.data_mode || 'sample').toLowerCase();
+        const modeBadge = document.getElementById('dataModeBadge');
+        modeBadge.textContent = '';
+        const dot = document.createElement('span');
+        dot.className = 'dot';
+        modeBadge.appendChild(dot);
+        modeBadge.appendChild(document.createTextNode(mode === 'live' ? ' LIVE DATA' : ' MODO DEMO'));
+        modeBadge.className = `badge ${mode === 'live' ? 'badge-live' : 'badge-demo'}`;
+
+        document.getElementById('lastUpdated').textContent = `Última actualización: ${globalData.updated_at || '--'}`;
+
+        const warnings = globalData.warnings || [];
+        const warnBanner = document.getElementById('warningBanner');
+        if (warnings.length > 0) {
+          document.getElementById('warningText').textContent = warnings.join(' · ');
+          warnBanner.classList.add('visible');
+        } else {
+          warnBanner.classList.remove('visible');
+        }
+
+        const k = globalData.kpis || {};
+        document.getElementById('kpi-xauusd').textContent = formatAssetPrice('XAUUSD', k.xauusd);
+        setDeltaPill('kpi-xauusd-chg', k.xauusd_chg_pct);
+
+        document.getElementById('kpi-dxy').textContent = formatAssetPrice('DXY', k.dxy);
+        setDeltaPill('kpi-dxy-chg', k.dxy_chg_pct);
+
+        document.getElementById('kpi-ustech100').textContent = formatAssetPrice('USTECH100', k.ustech100);
+        setDeltaPill('kpi-ustech100-chg', k.ustech100_chg_pct);
+
+        document.getElementById('kpi-us10y').textContent = k.us10y_nominal != null ? `${Number(k.us10y_nominal).toFixed(2)}%` : '--';
+        document.getElementById('kpi-breakeven').textContent = k.breakeven_10y != null ? `BE ${Number(k.breakeven_10y).toFixed(2)}%` : 'BE --';
+
+        document.getElementById('kpi-real').textContent = k.real_yield_10y != null ? `${Number(k.real_yield_10y).toFixed(2)}%` : '--';
+        const rz = k.real_yield_z;
+        const rzEl = document.getElementById('kpi-real-z');
+        rzEl.textContent = rz != null ? `Z ${rz > 0 ? '+' : ''}${Number(rz).toFixed(2)}σ` : 'Z --';
+        rzEl.className = `kpi-delta tabular ${rz >= 1 ? 'neg-bg' : rz <= -1 ? 'pos-bg' : 'neu-bg'}`;
+
+        renderAutoAlerts();
+        renderWeeklyBiasRows();
+        renderAllForSelectedAsset();
+      }
+
+      function renderAllForSelectedAsset() {
+        if (!globalData) return;
+        const asset = document.getElementById('assetSelector').value;
+        const rangeDays = Number(document.getElementById('rangeSelector').value || '252');
+        const fullSeries = Array.isArray(globalData.series) ? globalData.series : [];
+        const series = fullSeries.slice(-rangeDays);
+
+        const cotSummaryMap = (globalData.cot && globalData.cot.summary) || {};
+        const selectedCot = cotSummaryMap[asset] || {};
+
+        // Update KPI #6 dynamically for selected asset
+        document.getElementById('kpi-cot-title').textContent = `COT Activo (${asset})`;
+        const kpiCotEl = document.getElementById('kpi-cot');
+        kpiCotEl.textContent = selectedCot.net != null ? formatSigned(selectedCot.net) : '--';
+        kpiCotEl.className = `kpi-value tabular ${selectedCot.net >= 0 ? 'green' : 'red'}`;
+
+        const pctlEl = document.getElementById('kpi-cot-pctl');
+        const pctlVal = selectedCot.percentile_52w;
+        pctlEl.textContent = pctlVal != null ? `Pctl ${Number(pctlVal).toFixed(1)}%` : 'Pctl --';
+        pctlEl.className = `kpi-delta tabular ${regimePillClass(selectedCot.regime)}`;
+
+        const wowStr = selectedCot.wow_change != null ? formatSigned(selectedCot.wow_change) : '--';
+        document.getElementById('kpi-cot-sub').textContent = `${selectedCot.trader_group || 'Institucional'} · WoW ${wowStr}`;
+
+        // Update Main & Divergence headers
+        const latestRow = series[series.length - 1] || {};
+        document.getElementById('mainChartTitle').textContent =
+          `Correlación Estructural: ${ASSET_NAMES[asset] || asset} vs. Rendimiento Real 10Y (DFII10)`;
+        document.getElementById('spotReadout').textContent =
+          `Spot ${asset}: ${formatAssetPrice(asset, latestRow[asset])}`;
+
+        const divKey = `div_${asset}`;
+        const latestDiv = latestRow[divKey] != null ? Number(latestRow[divKey]) : null;
+        document.getElementById('divChartTitle').textContent =
+          `Índice de Divergencia Institucional (${asset} vs DFII10 · Asimetría ≥ ±1.5σ)`;
+        const isInverse = asset === 'XAUUSD' || asset === 'USTECH100' || asset === 'EURUSD';
+        document.getElementById('divFormulaSub').textContent = isInverse
+          ? 'Fórmula inversa: -(Z_DFII10 + Z_Activo) → Valores ≥ +1.5σ señalan oportunidad alcista asimétrica'
+          : 'Fórmula directa: (Z_DFII10 - Z_Activo) → Valores ≥ +1.5σ señalan rezago alcista frente a tasas reales';
+
+        const divBadge = document.getElementById('divLatestBadge');
+        if (latestDiv != null) {
+          divBadge.textContent = `Score: ${latestDiv > 0 ? '+' : ''}${latestDiv.toFixed(2)}σ`;
+          divBadge.className = `badge tabular ${latestDiv >= 1.5 ? 'pos-bg' : latestDiv <= -1.5 ? 'neg-bg' : 'neu-bg'}`;
+        } else {
+          divBadge.textContent = 'Score: --';
+          divBadge.className = 'badge neu-bg tabular';
+        }
+
+        renderCotMatrix(asset, cotSummaryMap);
+        renderCotMetaStrip(selectedCot);
+        renderCharts(asset, series, selectedCot);
+      }
+
+      function renderCotMatrix(selectedAsset, cotSummaryMap) {
+        const container = document.getElementById('cotMatrix');
+        container.textContent = '';
+
+        ASSETS_ORDER.forEach(assetKey => {
+          const item = cotSummaryMap[assetKey] || {};
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `cot-card${assetKey === selectedAsset ? ' active' : ''}`;
+          btn.dataset.asset = assetKey;
+          btn.setAttribute('aria-pressed', String(assetKey === selectedAsset));
+
+          const top = document.createElement('div');
+          top.className = 'cot-card-top';
+
+          const nameWrap = document.createElement('div');
+          const title = document.createElement('div');
+          title.className = 'cot-asset-name';
+          title.textContent = item.label || assetKey;
+          const grp = document.createElement('div');
+          grp.style.fontSize = '0.7rem';
+          grp.style.color = 'var(--text-muted)';
+          grp.textContent = `${item.trader_group || 'TFF'}${item.inverse_to_spot ? ' · ⇄ Inverso Spot' : ''}`;
+          nameWrap.append(title, grp);
+
+          const code = document.createElement('span');
+          code.className = 'cot-code tabular';
+          code.textContent = item.code || '--';
+          top.append(nameWrap, code);
+
+          const nums = document.createElement('div');
+          nums.className = 'cot-numbers tabular';
+
+          const netEl = document.createElement('span');
+          netEl.className = `cot-net ${item.net >= 0 ? 'green' : 'red'}`;
+          netEl.textContent = item.net != null ? formatSigned(item.net) : '--';
+
+          const wowEl = document.createElement('span');
+          const wow = item.wow_change;
+          wowEl.className = `cot-wow ${wow > 0 ? 'green' : wow < 0 ? 'red' : ''}`;
+          wowEl.textContent = wow != null ? `WoW ${wow > 0 ? '▲' : wow < 0 ? '▼' : '•'} ${formatSigned(wow)}` : 'WoW --';
+          nums.append(netEl, wowEl);
+
+          const track = document.createElement('div');
+          track.className = 'pctl-track';
+          const fill = document.createElement('div');
+          fill.className = 'pctl-fill';
+          const pctl = item.percentile_52w != null ? Number(item.percentile_52w) : 0;
+          fill.style.width = `${Math.max(4, Math.min(100, pctl))}%`;
+          fill.style.backgroundColor = pctlColor(item.percentile_52w);
+          track.appendChild(fill);
+
+          const foot = document.createElement('div');
+          foot.className = 'cot-card-foot tabular';
+          const pctlTxt = document.createElement('span');
+          pctlTxt.textContent = item.percentile_52w != null
+            ? `Pctl 52s: ${Number(item.percentile_52w).toFixed(1)}%`
+            : 'Pctl 52s: --';
+
+          const regBadge = document.createElement('span');
+          regBadge.className = `kpi-delta ${regimePillClass(item.regime)}`;
+          regBadge.textContent = item.regime_label || 'Sin Datos';
+          foot.append(pctlTxt, regBadge);
+
+          btn.append(top, nums, track, foot);
+          btn.addEventListener('click', () => {
+            document.getElementById('assetSelector').value = assetKey;
+            renderAllForSelectedAsset();
+          });
+
+          container.appendChild(btn);
+        });
+      }
+
+      function renderCotMetaStrip(item) {
+        const invBanner = document.getElementById('cotInverseBanner');
+        if (item.inverse_to_spot) invBanner.classList.add('visible');
+        else invBanner.classList.remove('visible');
+
+        document.getElementById('cotDatasetBadge').textContent =
+          `CFTC ${item.code || '--'} · ${item.dataset || '--'} · ${item.weeks_available || 0}s hist.`;
+        document.getElementById('cotMetaName').textContent =
+          `${item.label || '--'} (${item.trader_group || '--'})`;
+        document.getElementById('cotMetaDate').textContent = item.report_date || '--';
+        document.getElementById('cotMetaLS').textContent =
+          item.long != null && item.short != null
+            ? `${Number(item.long).toLocaleString()} L / ${Number(item.short).toLocaleString()} S`
+            : '--';
+        document.getElementById('cotMetaOI').textContent =
+          item.open_interest != null
+            ? `${Number(item.open_interest).toLocaleString()} (${item.net_pct_oi != null ? item.net_pct_oi.toFixed(1) + '%' : '--'})`
+            : '--';
+        document.getElementById('cotMetaPctl').textContent =
+          item.percentile_52w != null
+            ? `${Number(item.percentile_52w).toFixed(1)}% · Índice ${Number(item.cot_index_52w).toFixed(1)}%`
+            : '--';
+        document.getElementById('cotMetaRange').textContent =
+          item.min_52w != null && item.max_52w != null
+            ? `${formatSigned(item.min_52w)} .. ${formatSigned(item.max_52w)}`
+            : '--';
+      }
+
+      function renderCharts(asset, series, selectedCot) {
+        if (!initCharts() || !series.length) return;
+
+        const dates = series.map(d => String(d.Date).slice(0, 10));
+        const assetPrices = series.map(d => d[asset]);
+        const realYields = series.map(d => d.DFII10);
+        const divKey = `div_${asset}`;
+        const divScores = series.map(d => (d[divKey] != null ? Number(Number(d[divKey]).toFixed(2)) : 0));
+        const cotNets = series.map(d => d[`COT_${asset}_NET`] ?? null);
+        const cotPctls = series.map(d => d[`COT_${asset}_PCTL`] ?? null);
+
+        mainChart.setOption({
+          animationDuration: 280,
+          tooltip: {
+            trigger: 'axis',
+            backgroundColor: '#0E1117',
+            borderColor: '#2C3546',
+            textStyle: { color: '#F3F4F6', fontSize: 12 }
+          },
+          axisPointer: { link: [{ xAxisIndex: 'all' }] },
+          legend: {
+            data: [asset, 'Tipo Real 10Y (DFII10 %)'],
+            textStyle: { color: '#8B949E' },
+            top: 0
+          },
+          grid: { left: 56, right: 56, top: 36, bottom: 28 },
+          xAxis: {
+            type: 'category',
+            data: dates,
+            boundaryGap: false,
+            axisLine: { lineStyle: { color: '#1E2430' } },
+            axisLabel: { color: '#8B949E', fontSize: 11 }
+          },
+          yAxis: [
+            {
+              type: 'value',
+              name: asset,
+              scale: true,
+              splitLine: { lineStyle: { color: '#141821' } },
+              axisLabel: { color: '#D5A54E', fontSize: 11 }
+            },
+            {
+              type: 'value',
+              name: invertRealYield ? 'DFII10 % (Inv)' : 'DFII10 %',
+              scale: true,
+              inverse: invertRealYield,
+              splitLine: { show: false },
+              axisLabel: { color: '#3CC4CB', fontSize: 11, formatter: '{value}%' }
+            }
+          ],
+          series: [
+            {
+              name: asset,
+              type: 'line',
+              yAxisIndex: 0,
+              data: assetPrices,
+              smooth: 0.15,
+              showSymbol: false,
+              lineStyle: { color: '#D5A54E', width: 2.4 },
+              areaStyle: {
+                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: 'rgba(213, 165, 78, 0.20)' },
+                  { offset: 1, color: 'rgba(213, 165, 78, 0.01)' }
+                ])
+              }
+            },
+            {
+              name: 'Tipo Real 10Y (DFII10 %)',
+              type: 'line',
+              yAxisIndex: 1,
+              data: realYields,
+              smooth: 0.15,
+              showSymbol: false,
+              lineStyle: { color: '#3CC4CB', width: 2, type: 'dashed' }
+            }
+          ]
+        }, true);
+
+        divChart.setOption({
+          animationDuration: 240,
+          tooltip: {
+            trigger: 'axis',
+            backgroundColor: '#0E1117',
+            borderColor: '#2C3546',
+            textStyle: { color: '#F3F4F6', fontSize: 12 }
+          },
+          grid: { left: 56, right: 56, top: 24, bottom: 26 },
+          xAxis: {
+            type: 'category',
+            data: dates,
+            axisLine: { lineStyle: { color: '#1E2430' } },
+            axisLabel: { color: '#8B949E', fontSize: 11 }
+          },
+          yAxis: {
+            type: 'value',
+            splitLine: { lineStyle: { color: '#141821' } },
+            axisLabel: { color: '#8B949E', fontSize: 11, formatter: '{value}σ' }
+          },
+          series: [
+            {
+              name: `Divergence ${asset}`,
+              type: 'bar',
+              data: divScores.map(val => ({
+                value: val,
+                itemStyle: {
+                  color: val >= 1.5 ? '#2BB686' : val <= -1.5 ? '#EF4444' : '#334155',
+                  borderRadius: val >= 0 ? [2, 2, 0, 0] : [0, 0, 2, 2]
+                }
+              })),
+              markLine: {
+                silent: true,
+                symbol: 'none',
+                lineStyle: { type: 'dashed', width: 1 },
+                data: [
+                  { yAxis: 1.5, lineStyle: { color: 'rgba(43, 182, 134, 0.65)' }, label: { formatter: '+1.5σ', color: '#2BB686' } },
+                  { yAxis: -1.5, lineStyle: { color: 'rgba(239, 68, 68, 0.65)' }, label: { formatter: '-1.5σ', color: '#EF4444' } }
+                ]
+              }
+            }
+          ]
+        }, true);
+
+        const cotName = `COT Neto (${selectedCot.trader_group || asset})`;
+        cotChart.setOption({
+          animationDuration: 240,
+          tooltip: {
+            trigger: 'axis',
+            backgroundColor: '#0E1117',
+            borderColor: '#2C3546',
+            textStyle: { color: '#F3F4F6', fontSize: 12 }
+          },
+          legend: {
+            data: [cotName, 'Percentil Histórico 52s (%)'],
+            textStyle: { color: '#8B949E' },
+            top: 0
+          },
+          grid: { left: 64, right: 56, top: 34, bottom: 28 },
+          xAxis: {
+            type: 'category',
+            data: dates,
+            axisLine: { lineStyle: { color: '#1E2430' } },
+            axisLabel: { color: '#8B949E', fontSize: 11 }
+          },
+          yAxis: [
+            {
+              type: 'value',
+              name: 'Contratos Netos',
+              scale: true,
+              splitLine: { lineStyle: { color: '#141821' } },
+              axisLabel: { color: '#C5CDD8', fontSize: 11 }
+            },
+            {
+              type: 'value',
+              name: 'Percentil 52s',
+              min: 0,
+              max: 100,
+              splitLine: { show: false },
+              axisLabel: { color: '#D5A54E', fontSize: 11, formatter: '{value}%' }
+            }
+          ],
+          series: [
+            {
+              name: cotName,
+              type: 'line',
+              step: 'end',
+              yAxisIndex: 0,
+              data: cotNets,
+              showSymbol: false,
+              lineStyle: { color: '#3CC4CB', width: 2 },
+              areaStyle: { color: 'rgba(60, 196, 203, 0.10)' }
+            },
+            {
+              name: 'Percentil Histórico 52s (%)',
+              type: 'line',
+              step: 'end',
+              yAxisIndex: 1,
+              data: cotPctls,
+              showSymbol: false,
+              lineStyle: { color: '#D5A54E', width: 2.2 },
+              markLine: {
+                silent: true,
+                symbol: 'none',
+                lineStyle: { type: 'dotted', width: 1 },
+                data: [
+                  { yAxis: 85, lineStyle: { color: 'rgba(43, 182, 134, 0.65)' }, label: { formatter: '85% Ext. Largo', color: '#2BB686' } },
+                  { yAxis: 15, lineStyle: { color: 'rgba(239, 68, 68, 0.65)' }, label: { formatter: '15% Ext. Corto', color: '#EF4444' } }
+                ]
+              }
+            }
+          ]
+        }, true);
+      }
+
+      /* === WEEKLY CHECKLIST, BIAS MATRIX, DAILY PRE-NY FILTER & ALERTS === */
+
+      function renderWeeklyBiasRows() {
+        const listEl = document.getElementById('weeklyBiasList');
+        listEl.textContent = '';
+        document.getElementById('isoWeekBadge').textContent = userState.weekKey;
+        const cotSummary = (globalData && globalData.cot && globalData.cot.summary) || {};
+
+        ASSETS_ORDER.forEach(asset => {
+          const entry = userState.weeklyBias[asset] || { bias: 'NEUTRO', keyLevel: '' };
+          const cot = cotSummary[asset] || {};
+
+          const row = document.createElement('div');
+          row.className = 'bias-row';
+
+          const assetCol = document.createElement('div');
+          assetCol.className = 'bias-asset';
+          assetCol.textContent = asset;
+          const pctlSmall = document.createElement('small');
+          pctlSmall.className = 'tabular';
+          pctlSmall.textContent = cot.percentile_52w != null
+            ? `COT ${Number(cot.percentile_52w).toFixed(0)}% · ${cot.code || ''}`
+            : (cot.code || '--');
+          assetCol.appendChild(pctlSmall);
+
+          const seg = document.createElement('div');
+          seg.className = 'seg-group';
+          ['ALCISTA', 'NEUTRO', 'BAJISTA'].forEach(biasOpt => {
+            const bBtn = document.createElement('button');
+            bBtn.type = 'button';
+            bBtn.className = 'seg-btn';
+            bBtn.dataset.bias = biasOpt;
+            bBtn.setAttribute('aria-pressed', String(entry.bias === biasOpt));
+            bBtn.textContent = biasOpt === 'ALCISTA' ? 'Alcista' : biasOpt === 'BAJISTA' ? 'Bajista' : 'Neutro';
+            bBtn.addEventListener('click', () => {
+              userState.weeklyBias[asset].bias = biasOpt;
+              saveUserState();
+              renderWeeklyBiasRows();
+            });
+            seg.appendChild(bBtn);
+          });
+
+          const levelInput = document.createElement('input');
+          levelInput.type = 'text';
+          levelInput.className = 'bias-note-input';
+          levelInput.value = entry.keyLevel || '';
+          levelInput.placeholder = 'Nivel clave HTF / trigger...';
+          levelInput.setAttribute('aria-label', `Nivel clave semanal para ${asset}`);
+          levelInput.addEventListener('input', e => {
+            userState.weeklyBias[asset].keyLevel = e.target.value;
+            saveUserState();
+          });
+
+          const alignBadge = document.createElement('span');
+          alignBadge.className = 'badge neu-bg';
+          if (entry.bias === 'NEUTRO' || cot.percentile_52w == null) {
+            alignBadge.textContent = 'Sin Filtro';
+          } else {
+            const p = Number(cot.percentile_52w);
+            const cotSpotBullish = cot.inverse_to_spot ? p <= 35 : p >= 65;
+            const cotSpotBearish = cot.inverse_to_spot ? p >= 65 : p <= 35;
+            const aligned = (entry.bias === 'ALCISTA' && cotSpotBullish) || (entry.bias === 'BAJISTA' && cotSpotBearish);
+            const contra = (entry.bias === 'ALCISTA' && cotSpotBearish) || (entry.bias === 'BAJISTA' && cotSpotBullish);
+            if (aligned) {
+              alignBadge.className = 'badge pos-bg';
+              alignBadge.textContent = 'Alineado COT';
+            } else if (contra) {
+              alignBadge.className = 'badge neg-bg';
+              alignBadge.textContent = 'Contra-COT';
+            } else {
+              alignBadge.textContent = 'COT Neutro';
+            }
+          }
+
+          row.append(assetCol, seg, levelInput, alignBadge);
+          listEl.appendChild(row);
+        });
+      }
+
+      function renderChecklist(listId, items, stateMap, onToggle) {
+        const ul = document.getElementById(listId);
+        ul.textContent = '';
+        let checkedCount = 0;
+
+        items.forEach(item => {
+          const isChecked = Boolean(stateMap[item.id]);
+          if (isChecked) checkedCount += 1;
+
+          const li = document.createElement('li');
+          li.className = `check-item${isChecked ? ' checked' : ''}`;
+
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.id = `chk-${item.id}`;
+          cb.checked = isChecked;
+          cb.addEventListener('change', () => {
+            onToggle(item.id, cb.checked);
+          });
+
+          const lbl = document.createElement('label');
+          lbl.setAttribute('for', cb.id);
+          lbl.textContent = item.text;
+
+          li.append(cb, lbl);
+          ul.appendChild(li);
+        });
+
+        return checkedCount;
+      }
+
+      function renderChecklistsAndThesis() {
+        const wkDone = renderChecklist(
+          'weeklyChecklist',
+          WEEKLY_ITEMS,
+          userState.weeklyChecks,
+          (id, checked) => {
+            userState.weeklyChecks[id] = checked;
+            saveUserState();
+            renderChecklistsAndThesis();
+          }
+        );
+        const wkPct = Math.round((wkDone / WEEKLY_ITEMS.length) * 100);
+        document.getElementById('weeklyProgressFill').style.width = `${wkPct}%`;
+        document.getElementById('weeklyProgressLabel').textContent = `${wkDone} / ${WEEKLY_ITEMS.length}`;
+
+        const dyDone = renderChecklist(
+          'dailyChecklist',
+          DAILY_ITEMS,
+          userState.dailyChecks,
+          (id, checked) => {
+            userState.dailyChecks[id] = checked;
+            saveUserState();
+            renderChecklistsAndThesis();
+          }
+        );
+        const dyPct = Math.round((dyDone / DAILY_ITEMS.length) * 100);
+        document.getElementById('dailyProgressFill').style.width = `${dyPct}%`;
+        document.getElementById('dailyProgressLabel').textContent = `${dyDone}/${DAILY_ITEMS.length}`;
+
+        const sem = document.getElementById('nySemaphore');
+        if (dyDone === DAILY_ITEMS.length) {
+          sem.className = 'semaphore sem-green';
+          sem.textContent = `LUZ VERDE — OPERABLE (${dyDone}/${DAILY_ITEMS.length})`;
+        } else if (dyDone >= 3) {
+          sem.className = 'semaphore sem-amber';
+          sem.textContent = `PRECAUCIÓN — MEDIA POSICIÓN (${dyDone}/${DAILY_ITEMS.length})`;
+        } else {
+          sem.className = 'semaphore sem-red';
+          sem.textContent = `NO OPERAR (${dyDone}/${DAILY_ITEMS.length})`;
+        }
+
+        const thesisEl = document.getElementById('weeklyThesisInput');
+        if (thesisEl.value !== (userState.weeklyThesis || '')) {
+          thesisEl.value = userState.weeklyThesis || '';
+        }
+      }
+
+      function snapshotMetricsForAsset(asset) {
+        const series = (globalData && globalData.series) || [];
+        const latest = series[series.length - 1] || {};
+        const cot = (globalData && globalData.cot && globalData.cot.summary && globalData.cot.summary[asset]) || {};
+        const k = (globalData && globalData.kpis) || {};
+        const divVal = latest[`div_${asset}`];
+        return {
+          dfii10: k.real_yield_10y != null ? `${Number(k.real_yield_10y).toFixed(2)}%` : '--',
+          divergence: divVal != null ? `${Number(divVal) > 0 ? '+' : ''}${Number(divVal).toFixed(2)}σ` : '--',
+          cotPctl: cot.percentile_52w != null ? `${Number(cot.percentile_52w).toFixed(1)}%` : '--'
+        };
+      }
+
+      function addSavedAlert(alertObj) {
+        const snap = snapshotMetricsForAsset(alertObj.asset);
+        const ny = getNyParts();
+        userState.divergenceAlerts.unshift({
+          id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          createdAt: `${ny.dateStr} ${ny.timeStr.slice(0, 5)} EST`,
+          asset: alertObj.asset,
+          type: alertObj.type,
+          bias: alertObj.bias,
+          note: alertObj.note || '',
+          snapshot: snap,
+          status: 'ACTIVA'
+        });
+        saveUserState();
+        renderSavedAlerts();
+      }
+
+      function renderAutoAlerts() {
+        const listEl = document.getElementById('autoAlertsList');
+        listEl.textContent = '';
+        const alerts = (globalData && Array.isArray(globalData.alerts)) ? globalData.alerts : [];
+        document.getElementById('autoAlertBadge').textContent = `${alerts.length} señal${alerts.length === 1 ? '' : 'es'}`;
+
+        if (!alerts.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-note';
+          empty.textContent = 'Sin divergencias ≥ ±1.5σ ni extremos COT (≥85% / ≤15%) detectados en el corte actual.';
+          listEl.appendChild(empty);
+          return;
+        }
+
+        alerts.forEach(item => {
+          const card = document.createElement('div');
+          card.className = `alert-card sev-${item.severity || 'MEDIUM'}`;
+
+          const body = document.createElement('div');
+          const title = document.createElement('div');
+          title.className = 'alert-title';
+          title.textContent = item.title || item.asset;
+
+          const desc = document.createElement('div');
+          desc.className = 'alert-desc';
+          desc.textContent = `${item.detail || ''} (${item.date || '--'})`;
+          body.append(title, desc);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn-sm';
+          btn.textContent = 'Capturar';
+          btn.addEventListener('click', () => {
+            addSavedAlert({
+              asset: item.asset,
+              type: item.type === 'COT_EXTREME' ? 'Extremo COT 52s' : 'Divergencia DFII10',
+              bias: item.bias || 'NEUTRO',
+              note: item.title
+            });
+            showToast(`Señal de ${item.asset} guardada en tu bitácora Pre-NY.`, 'ok');
+          });
+
+          card.append(body, btn);
+          listEl.appendChild(card);
+        });
+      }
+
+      function renderSavedAlerts() {
+        const listEl = document.getElementById('savedAlertsList');
+        listEl.textContent = '';
+        const items = userState.divergenceAlerts || [];
+        const activeCount = items.filter(x => x.status === 'ACTIVA').length;
+        document.getElementById('nyAlertCountBadge').textContent = String(activeCount);
+
+        if (!items.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-note';
+          empty.textContent = 'Sin alertas registradas manualmente. Captura una señal automática o registra una observación pre-sesión NY arriba.';
+          listEl.appendChild(empty);
+          return;
+        }
+
+        items.forEach(entry => {
+          const card = document.createElement('div');
+          card.className = `alert-card ${entry.status === 'ACTIVA' ? 'sev-HIGH' : ''}`;
+
+          const body = document.createElement('div');
+          const title = document.createElement('div');
+          title.className = 'alert-title';
+          title.textContent = `[${entry.asset}] ${entry.type} · ${entry.bias} · ${entry.status}`;
+
+          const desc = document.createElement('div');
+          desc.className = 'alert-desc';
+          const snap = entry.snapshot || {};
+          const snapText = `DFII10 ${snap.dfii10 || '--'} | Div ${snap.divergence || '--'} | COT Pctl ${snap.cotPctl || '--'}`;
+          desc.textContent = `${entry.note ? entry.note + ' — ' : ''}${snapText} · ${entry.createdAt || ''}`;
+          body.append(title, desc);
+
+          const actions = document.createElement('div');
+          actions.className = 'log-actions';
+
+          const statusBtn = document.createElement('button');
+          statusBtn.type = 'button';
+          statusBtn.className = 'btn-sm';
+          statusBtn.textContent = entry.status === 'ACTIVA' ? 'Ejecutar' : entry.status === 'EJECUTADA' ? 'Invalidar' : 'Reactivar';
+          statusBtn.addEventListener('click', () => {
+            const nextMap = { ACTIVA: 'EJECUTADA', EJECUTADA: 'INVALIDADA', INVALIDADA: 'ACTIVA' };
+            entry.status = nextMap[entry.status] || 'ACTIVA';
+            saveUserState();
+            renderSavedAlerts();
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-sm';
+          delBtn.setAttribute('aria-label', `Eliminar alerta ${entry.asset}`);
+          delBtn.textContent = '×';
+          delBtn.addEventListener('click', () => {
+            userState.divergenceAlerts = userState.divergenceAlerts.filter(x => x.id !== entry.id);
+            saveUserState();
+            renderSavedAlerts();
+          });
+
+          actions.append(statusBtn, delBtn);
+          card.append(body, actions);
+          listEl.appendChild(card);
+        });
+      }
+
+      function wireEvents() {
+        document.getElementById('assetSelector').addEventListener('change', renderAllForSelectedAsset);
+        document.getElementById('rangeSelector').addEventListener('change', renderAllForSelectedAsset);
+
+        document.getElementById('invertYieldBtn').addEventListener('click', e => {
+          invertRealYield = !invertRealYield;
+          e.currentTarget.setAttribute('aria-pressed', String(invertRealYield));
+          renderAllForSelectedAsset();
+        });
+
+        document.getElementById('refreshBtn').addEventListener('click', refreshLive);
+
+        document.getElementById('jumpNyBtn').addEventListener('click', () => {
+          document.getElementById('nySessionSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+
+        document.getElementById('dismissWarningBtn').addEventListener('click', () => {
+          document.getElementById('warningBanner').classList.remove('visible');
+        });
+
+        document.getElementById('weeklyThesisInput').addEventListener('input', e => {
+          userState.weeklyThesis = e.target.value;
+          saveUserState();
+        });
+
+        document.getElementById('resetWeekBtn').addEventListener('click', () => {
+          userState.weekKey = getIsoWeekKey();
+          userState.weeklyChecks = {};
+          userState.weeklyThesis = '';
+          ASSETS_ORDER.forEach(a => {
+            userState.weeklyBias[a] = { bias: 'NEUTRO', keyLevel: '' };
+          });
+          saveUserState();
+          renderWeeklyBiasRows();
+          renderChecklistsAndThesis();
+          showToast('Checklist y sesgo semanal reiniciados.', 'ok');
+        });
+
+        document.getElementById('resetDayBtn').addEventListener('click', () => {
+          userState.dayKey = getNyParts().dateStr;
+          userState.dailyChecks = {};
+          saveUserState();
+          renderChecklistsAndThesis();
+          showToast('Filtro diario Pre-NY reiniciado para la sesión actual.', 'ok');
+        });
+
+        document.getElementById('divergenceForm').addEventListener('submit', e => {
+          e.preventDefault();
+          const asset = document.getElementById('alertAssetInput').value;
+          const type = document.getElementById('alertTypeInput').value;
+          const bias = document.getElementById('alertBiasInput').value;
+          const noteEl = document.getElementById('alertNoteInput');
+          const note = noteEl.value.trim();
+          addSavedAlert({ asset, type, bias, note: note || `Observación Pre-NY en ${asset}` });
+          noteEl.value = '';
+          showToast(`Alerta de ${asset} registrada en localStorage.`, 'ok');
+        });
+
+        document.getElementById('clearAlertsBtn').addEventListener('click', () => {
+          userState.divergenceAlerts = userState.divergenceAlerts.filter(a => a.status === 'ACTIVA');
+          saveUserState();
+          renderSavedAlerts();
+        });
+
+        document.getElementById('exportStateBtn').addEventListener('click', () => {
+          const blob = new Blob([JSON.stringify(userState, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `macro-terminal-checklist-${userState.weekKey}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        });
+
+        document.getElementById('importStateBtn').addEventListener('click', () => {
+          document.getElementById('importFileInput').click();
+        });
+
+        document.getElementById('importFileInput').addEventListener('change', async e => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          try {
+            const text = await file.text();
+            const parsed = JSON.parse(text);
+            if (!parsed || typeof parsed !== 'object' || !parsed.weeklyBias) {
+              throw new Error('Estructura JSON inválida.');
+            }
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+            userState = loadUserState();
+            renderWeeklyBiasRows();
+            renderChecklistsAndThesis();
+            renderSavedAlerts();
+            showToast('Checklist y bitácora importados correctamente.', 'ok');
+          } catch (err) {
+            showToast(`Error importando JSON: ${err.message}`, 'err');
+          } finally {
+            e.target.value = '';
+          }
+        });
+      }
+
+      // Bootstrap
+      updateNyClock();
+      setInterval(updateNyClock, 1000);
+      wireEvents();
+      renderWeeklyBiasRows();
+      renderChecklistsAndThesis();
+      renderSavedAlerts();
+      loadDashboard();
+    })();
+  </script>
+</body>
+</html>

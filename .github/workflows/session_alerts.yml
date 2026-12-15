@@ -1,0 +1,98 @@
+name: Session SMC & Liquidity Telegram Alerts
+
+on:
+  schedule:
+    # Apertura de Asia: 19:00 America/New_York (EDT=23:05 UTC Dom-Jue | EST=00:05 UTC Lun-Vie)
+    - cron: "5 23 * * 0-4"
+    - cron: "5 0 * * 1-5"
+    # Apertura de Londres: 08:00 Europe/London (BST=07:05 UTC | GMT=08:05 UTC Lun-Vie)
+    - cron: "5 7,8 * * 1-5"
+    # Pre/Apertura Nueva York: 08:30 America/New_York (EDT=12:30 UTC | EST=13:30 UTC Lun-Vie)
+    - cron: "30 12,13 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      session:
+        description: "Sesión a evaluar"
+        required: true
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - ASIA
+          - LONDON
+          - NY
+      watchlist:
+        description: "Activos separados por coma"
+        required: true
+        default: "XAUUSD,USTECH100"
+        type: string
+      dry_run:
+        description: "Simular sin enviar mensaje real a Telegram"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  run-session-analysis:
+    runs-on: ubuntu-latest
+    # Monta Environment FRED_API_KEY además de Secrets de Repositorio para compatibilidad
+    environment: FRED_API_KEY
+    env:
+      FRED_API_KEY: ${{ secrets.FRED_API_KEY || secrets.FRED_KEY || secrets.FRED_TOKEN || secrets.FRED_API || secrets.FRED }}
+      TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY || secrets.TWELVEDATA_API_KEY || secrets.TWELVE_API_KEY || secrets.TWELVE_DATA_KEY || secrets.TWELVE_DATA || secrets.TWELVEDATA || secrets.TWELVE }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN || secrets.TELEGRAM_TOKEN || secrets.TG_BOT_TOKEN || secrets.TELEGRAM_BOT || secrets.BOT_TOKEN || secrets.TELEGRAM_API_KEY || secrets.TELEGRAM }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID || secrets.TELEGRAM_CHAT || secrets.TG_CHAT_ID || secrets.CHAT_ID || secrets.TELEGRAM_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Pre-flight secrets check (names only)
+        run: |
+          for key in FRED_API_KEY TWELVE_DATA_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
+            val="${!key:-}"
+            if [ -n "$val" ]; then
+              echo "$key: [OK]"
+            else
+              echo "$key: [MISSING]"
+            fi
+          done
+
+      - name: Run SMC + Liquidity Session Pipeline (Telegram)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SESSION: ${{ inputs.session || 'auto' }}
+          INPUT_WATCHLIST: ${{ inputs.watchlist || 'XAUUSD,USTECH100' }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: |
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            python session_alerts.py --session auto --watchlist "XAUUSD,USTECH100" --enforce-window --output session_alert_latest.json
+          else
+            ARGS=(--session "$INPUT_SESSION" --watchlist "$INPUT_WATCHLIST" --output session_alert_latest.json)
+            if [ "$INPUT_DRY_RUN" = "true" ]; then
+              ARGS+=(--dry-run)
+            fi
+            python session_alerts.py "${ARGS[@]}"
+          fi
+
+      - name: Upload session alert JSON artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: session-alert-latest
+          path: session_alert_latest.json
+          if-no-files-found: ignore
+          retention-days: 7

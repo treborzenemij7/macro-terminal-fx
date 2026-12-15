@@ -1,0 +1,784 @@
+import json
+import os
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+REPO_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_DIR))
+
+import fetch_macro  # noqa: E402
+import session_alerts  # noqa: E402
+import smc_strategy  # noqa: E402
+
+
+def _linspace(start: float, stop: float, count: int) -> list[float]:
+    if count <= 1:
+        return [float(start)]
+    step = (stop - start) / (count - 1)
+    return [float(start + step * i) for i in range(count)]
+
+
+def _make_ohlcv_bars(
+    start_dt: datetime,
+    periods: int,
+    step_minutes: int,
+    closes: list[float],
+    spread: float = 2.0,
+) -> list[dict]:
+    bars = []
+    for i in range(periods):
+        dt = start_dt + timedelta(minutes=step_minutes * i)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        c = float(closes[i])
+        o = float(closes[i - 1]) if i > 0 else c - 0.5
+        h = max(o, c) + spread
+        l = min(o, c) - spread
+        bars.append({"dt": dt, "Open": o, "High": h, "Low": l, "Close": c, "Volume": 100.0})
+    return bars
+
+
+class _DummyResponse:
+    def __init__(self, status_code=200, json_data=None, text="", http_err_msg=None):
+        self.status_code = status_code
+        self._json = json_data
+        self.text = text
+        self._http_err_msg = http_err_msg
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(self._http_err_msg or f"HTTP {self.status_code}")
+
+    def json(self):
+        return self._json
+
+
+class _DummyHttpSession:
+    def __init__(self, get_handler=None, post_handler=None):
+        self.get_handler = get_handler
+        self.post_handler = post_handler
+        self.calls = []
+
+    def get(self, url, params=None, headers=None, timeout=None):
+        self.calls.append(("GET", url, params))
+        if self.get_handler:
+            return self.get_handler(url, params)
+        raise AssertionError(f"Unexpected GET: {url}")
+
+    def post(self, url, json=None, timeout=None):
+        self.calls.append(("POST", url, json))
+        if self.post_handler:
+            return self.post_handler(url, json)
+        raise AssertionError(f"Unexpected POST: {url}")
+
+    def close(self):
+        pass
+
+
+class _DuckMultiIndexDF:
+    """Simula un pandas.DataFrame con columnas MultiIndex estilo yfinance >= 0.2.50."""
+
+    empty = False
+    columns = [("Open", "NQ=F"), ("High", "NQ=F"), ("Low", "NQ=F"), ("Close", "NQ=F"), ("Volume", "NQ=F")]
+
+    def iterrows(self):
+        rows = [
+            (
+                datetime(2026, 3, 10, 12, 0, tzinfo=timezone.utc),
+                {
+                    ("Open", "NQ=F"): 20000.0,
+                    ("High", "NQ=F"): 20025.0,
+                    ("Low", "NQ=F"): 19990.0,
+                    ("Close", "NQ=F"): 20015.0,
+                    ("Volume", "NQ=F"): 1200.0,
+                },
+            ),
+            (
+                datetime(2026, 3, 10, 12, 5, tzinfo=timezone.utc),
+                {
+                    ("Open", "NQ=F"): 20015.0,
+                    ("High", "NQ=F"): 20040.0,
+                    ("Low", "NQ=F"): 20010.0,
+                    ("Close", "NQ=F"): 20030.0,
+                    ("Volume", "NQ=F"): 950.0,
+                },
+            ),
+        ]
+        return iter(rows)
+
+
+class TestFredJsonAndFallback(unittest.TestCase):
+    def test_parse_fred_observations_and_csv(self):
+        obs = [
+            {"date": "2026-01-03", "value": "."},
+            {"date": "2026-01-02", "value": "2.10"},
+            {"date": "2026-01-01", "value": "2.05"},
+            {"date": "2026-01-02", "value": "2.12"},
+            {"date": "bad-date", "value": "1.0"},
+            {"date": "2026-01-04", "value": "NaN"},
+        ]
+        self.assertEqual(
+            fetch_macro.parse_fred_observations(obs),
+            [("2026-01-01", 2.05), ("2026-01-02", 2.12)],
+        )
+
+        csv_txt = "observation_date,DFII10\n2025-12-31,1.90\n2026-01-02,1.98\n2026-01-03,.\n2026-01-05,2.04\n"
+        self.assertEqual(
+            fetch_macro.parse_fred_csv(csv_txt, start_date="2026-01-01"),
+            [("2026-01-02", 1.98), ("2026-01-05", 2.04)],
+        )
+
+    def test_fetch_fred_points_uses_json_api_when_key_present(self):
+        def handler(url, params):
+            self.assertIn("api.stlouisfed.org/fred/series/observations", url)
+            self.assertEqual(params["api_key"], "secret_fred_xyz")
+            return _DummyResponse(
+                200,
+                json_data={
+                    "observations": [
+                        {"date": "2026-01-02", "value": "2.15"},
+                        {"date": "2026-01-03", "value": "."},
+                        {"date": "2026-01-05", "value": "2.20"},
+                    ]
+                },
+            )
+
+        sess = _DummyHttpSession(get_handler=handler)
+        pts, src = fetch_macro.fetch_fred_points("DFII10", "2026-01-01", session=sess, api_key="secret_fred_xyz")
+        self.assertEqual(src, "fred_api_json")
+        self.assertEqual(pts, [("2026-01-02", 2.15), ("2026-01-05", 2.20)])
+
+    def test_fetch_fred_points_falls_back_to_csv_on_json_error(self):
+        def handler(url, params):
+            if "api.stlouisfed.org" in url:
+                return _DummyResponse(500)
+            return _DummyResponse(
+                200,
+                text="observation_date,DFII10\n2026-01-02,1.98\n2026-01-05,2.04\n",
+            )
+
+        sess = _DummyHttpSession(get_handler=handler)
+        pts, src = fetch_macro.fetch_fred_points("DFII10", "2026-01-01", session=sess, api_key="secret_fred_xyz")
+        self.assertEqual(src, "fred_csv")
+        self.assertEqual(pts[-1], ("2026-01-05", 2.04))
+
+
+class TestSmcStrategyAndAlbercas(unittest.TestCase):
+    def test_normalize_ohlcv_bars_handles_duck_multiindex(self):
+        bars = smc_strategy.normalize_ohlcv_bars(_DuckMultiIndexDF())
+        self.assertEqual(len(bars), 2)
+        self.assertEqual(bars[0]["Close"], 20015.0)
+        self.assertEqual(bars[1]["High"], 20040.0)
+
+    def test_fase_mercado_all_6_regimes(self):
+        n = 150
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        up = _linspace(100.0, 260.0, n)
+
+        df_up_strong = _make_ohlcv_bars(start, n, 240, up, spread=2.0)
+        for b in df_up_strong[-10:]:
+            b["High"] += 12.0
+            b["Low"] -= 12.0
+        self.assertEqual(smc_strategy.summarize_fase_mercado(df_up_strong, symbol="XAUUSD")["fase"], "Alcista Fuerte")
+
+        df_up_weak = _make_ohlcv_bars(start, n, 240, up, spread=8.0)
+        for b in df_up_weak[-20:]:
+            b["High"] = b["Close"] + 0.3
+            b["Low"] = b["Close"] - 0.3
+        self.assertEqual(smc_strategy.summarize_fase_mercado(df_up_weak, symbol="XAUUSD")["fase"], "Alcista Débil")
+
+        dn = _linspace(260.0, 100.0, n)
+        df_dn_strong = _make_ohlcv_bars(start, n, 240, dn, spread=2.0)
+        for b in df_dn_strong[-10:]:
+            b["High"] += 12.0
+            b["Low"] -= 12.0
+        self.assertEqual(smc_strategy.summarize_fase_mercado(df_dn_strong, symbol="XAUUSD")["fase"], "Bajista Fuerte")
+
+        df_dn_weak = _make_ohlcv_bars(start, n, 240, dn, spread=8.0)
+        for b in df_dn_weak[-20:]:
+            b["High"] = b["Close"] + 0.3
+            b["Low"] = b["Close"] - 0.3
+        self.assertEqual(smc_strategy.summarize_fase_mercado(df_dn_weak, symbol="XAUUSD")["fase"], "Bajista Débil")
+
+        flat = [200.0] * n
+        df_rng_high = _make_ohlcv_bars(start, n, 240, flat, spread=2.0)
+        for b in df_rng_high[-10:]:
+            b["High"] += 10.0
+            b["Low"] -= 10.0
+        self.assertEqual(smc_strategy.summarize_fase_mercado(df_rng_high, symbol="XAUUSD")["fase"], "Rango Alto")
+
+        df_rng_low = _make_ohlcv_bars(start, n, 240, flat, spread=6.0)
+        for b in df_rng_low[-20:]:
+            b["High"] = 200.4
+            b["Low"] = 199.6
+        self.assertEqual(smc_strategy.summarize_fase_mercado(df_rng_low, symbol="XAUUSD")["fase"], "Rango Bajo")
+
+    def test_filtro_liquidez_nodos(self):
+        hit, nearest = smc_strategy.filtro_liquidez_nodos(2655.0, [2600.0, 2660.0, 2720.0], tolerancia=10.0)
+        self.assertTrue(hit)
+        self.assertEqual(nearest, 2660.0)
+        miss, _ = smc_strategy.filtro_liquidez_nodos(2630.0, [2600.0, 2660.0], tolerancia=10.0)
+        self.assertFalse(miss)
+
+    def test_tridentes_bullish_and_bearish(self):
+        t0 = datetime(2026, 3, 10, 8, 0, tzinfo=timezone.utc)
+        bull_bars = [
+            {"dt": t0, "Open": 105.0, "High": 107.0, "Low": 104.0, "Close": 105.5},
+            {"dt": t0 + timedelta(hours=4), "Open": 102.0, "High": 104.0, "Low": 100.0, "Close": 100.5},
+            {"dt": t0 + timedelta(hours=8), "Open": 100.0, "High": 101.0, "Low": 97.5, "Close": 100.2},
+            {"dt": t0 + timedelta(hours=12), "Open": 103.0, "High": 108.0, "Low": 99.5, "Close": 107.0},
+        ]
+        t_bull = smc_strategy.evaluate_tridentes(bull_bars, symbol="XAUUSD")
+        self.assertEqual(t_bull["signal"], "TRIDENTE_ALCISTA")
+        self.assertTrue(t_bull["locked"])
+
+        bear_bars = [
+            {"dt": t0, "Open": 100.0, "High": 101.5, "Low": 99.0, "Close": 101.0},
+            {"dt": t0 + timedelta(hours=4), "Open": 101.0, "High": 103.0, "Low": 100.5, "Close": 102.5},
+            {"dt": t0 + timedelta(hours=8), "Open": 103.0, "High": 109.0, "Low": 102.0, "Close": 102.8},
+            {"dt": t0 + timedelta(hours=12), "Open": 101.0, "High": 103.5, "Low": 98.0, "Close": 98.5},
+        ]
+        t_bear = smc_strategy.evaluate_tridentes(bear_bars, symbol="XAUUSD")
+        self.assertEqual(t_bear["signal"], "TRIDENTE_BAJISTA")
+
+    def test_arl_dst_windows_winter_and_summer(self):
+        # Invierno: 2026-01-14 -> 19:00 EST = 00:00 UTC; 07:00 GMT = 07:00 UTC
+        t_w = datetime(2026, 1, 13, 22, 0, tzinfo=timezone.utc)
+        bars_w = []
+        for i in range(24):
+            dt = t_w + timedelta(minutes=30 * i)
+            in_win = 0 <= dt.hour < 7
+            bars_w.append(
+                {
+                    "dt": dt,
+                    "Open": 100.0,
+                    "High": 120.0 if in_win else 150.0,
+                    "Low": 95.0 if in_win else 85.0,
+                    "Close": 105.0,
+                }
+            )
+        daily_w = _make_ohlcv_bars(datetime(2025, 12, 1, tzinfo=timezone.utc), 45, 1440, _linspace(100, 120, 45))
+        pools_w = smc_strategy.compute_liquidity_pools(daily_w, bars_w, symbol="XAUUSD")
+        self.assertEqual(pools_w["arl_h"], 120.0)
+        self.assertEqual(pools_w["arl_l"], 95.0)
+
+        # Verano: 2026-07-14 -> 19:00 EDT = 23:00 UTC; 07:00 BST = 06:00 UTC
+        t_s = datetime(2026, 7, 13, 21, 0, tzinfo=timezone.utc)
+        bars_s = []
+        for i in range(24):
+            dt = t_s + timedelta(minutes=30 * i)
+            in_win = dt.hour == 23 or (0 <= dt.hour < 6)
+            bars_s.append(
+                {
+                    "dt": dt,
+                    "Open": 100.0,
+                    "High": 125.0 if in_win else 160.0,
+                    "Low": 98.0 if in_win else 80.0,
+                    "Close": 105.0,
+                }
+            )
+        daily_s = _make_ohlcv_bars(datetime(2026, 6, 1, tzinfo=timezone.utc), 45, 1440, _linspace(100, 120, 45))
+        pools_s = smc_strategy.compute_liquidity_pools(daily_s, bars_s, symbol="XAUUSD")
+        self.assertEqual(pools_s["arl_h"], 125.0)
+        self.assertEqual(pools_s["arl_l"], 98.0)
+
+    def test_htf_hierarchy_warning_blocks_counter_trend_minor_sweep(self):
+        pools = {
+            "pwl": 2500.0,
+            "pwh": 2700.0,
+            "pml": 2450.0,
+            "pmh": 2750.0,
+            "pdl": 2540.0,
+            "pdh": 2600.0,
+            "named_high_pools": {"pdh": 2600.0, "pwh": 2700.0},
+            "named_low_pools": {"pwl": 2500.0, "pdl": 2540.0},
+            "all_levels": [2500.0, 2540.0, 2600.0, 2700.0],
+        }
+        td = datetime(2026, 3, 1, tzinfo=timezone.utc)
+        df_daily = [
+            {"dt": td, "Open": 2530.0, "High": 2550.0, "Low": 2510.0, "Close": 2520.0},
+            {"dt": td + timedelta(days=1), "Open": 2520.0, "High": 2540.0, "Low": 2490.0, "Close": 2530.0},
+            {"dt": td + timedelta(days=2), "Open": 2530.0, "High": 2595.0, "Low": 2520.0, "Close": 2590.0},
+        ]
+        ti = datetime(2026, 3, 4, 8, 0, tzinfo=timezone.utc)
+        df_intra = [
+            {"dt": ti, "Open": 2585.0, "High": 2592.0, "Low": 2583.0, "Close": 2590.0},
+            {"dt": ti + timedelta(minutes=5), "Open": 2590.0, "High": 2595.0, "Low": 2588.0, "Close": 2594.0},
+            {"dt": ti + timedelta(minutes=10), "Open": 2594.0, "High": 2599.0, "Low": 2592.0, "Close": 2598.0},
+            {"dt": ti + timedelta(minutes=15), "Open": 2598.0, "High": 2605.0, "Low": 2595.0, "Close": 2596.0},
+        ]
+        sweeps = smc_strategy.detect_liquidity_sweeps(df_intra, pools, df_daily=df_daily, symbol="XAUUSD")
+        self.assertTrue(sweeps["htf_hierarchy_conflict"])
+        self.assertIn("ALERTA JERARQUÍA HTF", sweeps["htf_hierarchy_warning"])
+
+        ltf = smc_strategy.detect_ltf_confirmation(df_intra, df_intra, pools, sweeps, "ALCISTA", symbol="XAUUSD")
+        self.assertEqual(ltf["model"], "ESPERAR")
+
+    def test_fvg_and_virgin_ob_detection(self):
+        t0 = datetime(2026, 3, 10, 8, 0, tzinfo=timezone.utc)
+        bars = [
+            {"dt": t0, "Open": 103.0, "High": 104.0, "Low": 101.0, "Close": 102.0},
+            {"dt": t0 + timedelta(minutes=15), "Open": 102.0, "High": 103.0, "Low": 99.0, "Close": 100.0},
+            {"dt": t0 + timedelta(minutes=30), "Open": 100.0, "High": 108.0, "Low": 100.0, "Close": 107.0},
+            {"dt": t0 + timedelta(minutes=45), "Open": 107.0, "High": 110.0, "Low": 106.0, "Close": 109.5},
+            {"dt": t0 + timedelta(minutes=60), "Open": 109.5, "High": 112.0, "Low": 108.0, "Close": 111.0},
+            {"dt": t0 + timedelta(minutes=75), "Open": 111.0, "High": 113.0, "Low": 109.0, "Close": 112.0},
+        ]
+        infs = smc_strategy.detect_inefficiencies_fvg(bars, symbol="XAUUSD")
+        self.assertTrue(len(infs["bullish"]) >= 1)
+        self.assertEqual(infs["bullish"][0]["low"], 103.0)
+        self.assertEqual(infs["bullish"][0]["high"], 106.0)
+
+        obs = smc_strategy.detect_order_blocks(bars, symbol="XAUUSD")
+        self.assertTrue(len(obs["bullish"]) >= 1)
+        self.assertTrue(obs["bullish"][0]["virgin"])
+        self.assertEqual(obs["bullish"][0]["open_entry"], 102.0)
+
+    def test_evaluate_asset_strategy_end_to_end(self):
+        daily = _make_ohlcv_bars(
+            datetime(2026, 1, 10, tzinfo=timezone.utc),
+            45,
+            1440,
+            _linspace(2500.0, 2650.0, 45),
+            spread=15.0,
+        )
+        h4 = _make_ohlcv_bars(
+            datetime(2026, 2, 1, tzinfo=timezone.utc),
+            130,
+            240,
+            _linspace(2540.0, 2620.0, 130),
+            spread=4.0,
+        )
+
+        m5_open = [2638, 2636, 2634, 2632, 2634, 2632, 2635, 2641, 2645, 2644, 2646, 2649, 2652, 2651, 2653, 2655, 2656, 2658, 2659, 2660]
+        m5_close = [2636, 2634, 2632, 2635, 2631, 2636, 2641, 2645, 2644, 2647, 2650, 2653, 2651, 2654, 2656, 2657, 2659, 2660, 2661, 2663]
+        pdl_approx = float(daily[-2]["Low"])
+        m5 = []
+        t_m5 = datetime(2026, 2, 23, 12, 0, tzinfo=timezone.utc)
+        for i in range(20):
+            o = float(m5_open[i])
+            c = float(m5_close[i])
+            h = max(o, c) + 1.0
+            l = min(o, c) - 1.0
+            if i == 4:
+                l = pdl_approx - 3.0
+                c = pdl_approx + 1.5
+                o = pdl_approx + 3.0
+                h = pdl_approx + 4.0
+            m5.append({"dt": t_m5 + timedelta(minutes=5 * i), "Open": o, "High": h, "Low": l, "Close": c})
+
+        m15 = session_alerts.resample_ohlcv(m5, "15min")
+        res = smc_strategy.evaluate_asset_strategy(
+            symbol="XAUUSD",
+            df_daily=daily,
+            df_h4=h4,
+            df_m15=m15,
+            df_m5=m5,
+            macro_context={"real_yield_10y": 1.85, "real_yield_z": -1.2},
+            cot_summary={"net": 195000, "percentile_52w": 78.0, "regime": "Alcista"},
+        )
+        self.assertEqual(res["symbol"], "XAUUSD")
+        self.assertIn(res["entry_model"], {"DCE", "CE", "IPDA", "B2S", "ESPERAR"})
+        self.assertEqual(res["macro_cot"]["macro_bias"], "ALCISTA")
+
+
+class TestSessionAlertsPipeline(unittest.TestCase):
+    def test_schedule_windows_respect_dst(self):
+        run_asia_w, sess, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 1, 14, 0, 5, tzinfo=timezone.utc)
+        )
+        self.assertTrue(run_asia_w)
+        self.assertEqual(sess, "ASIA")
+        skip_asia_w, _, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 1, 13, 23, 5, tzinfo=timezone.utc)
+        )
+        self.assertFalse(skip_asia_w)
+
+        run_lon_w, sess, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 1, 14, 8, 5, tzinfo=timezone.utc)
+        )
+        self.assertTrue(run_lon_w)
+        self.assertEqual(sess, "LONDON")
+        skip_lon_w, _, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 1, 14, 7, 5, tzinfo=timezone.utc)
+        )
+        self.assertFalse(skip_lon_w)
+
+        run_ny_w, sess, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 1, 14, 13, 30, tzinfo=timezone.utc)
+        )
+        self.assertTrue(run_ny_w)
+        self.assertEqual(sess, "NY")
+        skip_ny_w, _, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 1, 14, 12, 30, tzinfo=timezone.utc)
+        )
+        self.assertFalse(skip_ny_w)
+
+        run_asia_s, sess, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 7, 14, 23, 5, tzinfo=timezone.utc)
+        )
+        self.assertTrue(run_asia_s)
+        self.assertEqual(sess, "ASIA")
+        skip_asia_s, _, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 7, 15, 0, 5, tzinfo=timezone.utc)
+        )
+        self.assertFalse(skip_asia_s)
+
+        run_lon_s, sess, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 7, 14, 7, 5, tzinfo=timezone.utc)
+        )
+        self.assertTrue(run_lon_s)
+        self.assertEqual(sess, "LONDON")
+
+        run_ny_s, sess, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 7, 14, 12, 30, tzinfo=timezone.utc)
+        )
+        self.assertTrue(run_ny_s)
+        self.assertEqual(sess, "NY")
+
+    def test_resample_ohlcv_5m_to_15m_and_1h_to_4h(self):
+        bars_5m = _make_ohlcv_bars(
+            datetime(2026, 3, 10, 8, 0, tzinfo=timezone.utc),
+            6,
+            5,
+            [100, 102, 101, 103, 106, 104],
+            spread=1.0,
+        )
+        bars_15m = session_alerts.resample_ohlcv(bars_5m, "15min")
+        self.assertEqual(len(bars_15m), 2)
+        self.assertEqual(bars_15m[0]["Close"], 101.0)
+        self.assertEqual(bars_15m[1]["High"], 107.0)
+
+        bars_1h = _make_ohlcv_bars(
+            datetime(2026, 3, 10, 0, 0, tzinfo=timezone.utc),
+            8,
+            60,
+            [10, 11, 12, 13, 14, 15, 16, 17],
+            spread=1.0,
+        )
+        bars_4h = session_alerts.resample_ohlcv(bars_1h, "4h")
+        self.assertEqual(len(bars_4h), 2)
+        self.assertEqual(bars_4h[0]["Close"], 13.0)
+        self.assertEqual(bars_4h[1]["Close"], 17.0)
+
+    def test_twelve_data_client_retry_and_secret_redaction(self):
+        attempts = {"count": 0}
+
+        def handler(url, params):
+            attempts["count"] += 1
+            if params["symbol"] == "NDX":
+                return _DummyResponse(
+                    200,
+                    json_data={"status": "error", "code": 403, "message": "NDX requires Pro plan apikey=td_secret_123"},
+                )
+            if attempts["count"] == 1:
+                return _DummyResponse(429)
+            return _DummyResponse(
+                200,
+                json_data={
+                    "status": "ok",
+                    "values": [
+                        {"datetime": "2026-03-10 12:00:00", "open": "2650", "high": "2655", "low": "2648", "close": "2653", "volume": "10"},
+                        {"datetime": "2026-03-10 12:05:00", "open": "2653", "high": "2658", "low": "2652", "close": "2656", "volume": "15"},
+                    ],
+                },
+            )
+
+        sess = _DummyHttpSession(get_handler=handler)
+        client = session_alerts.TwelveDataClient(
+            api_key="td_secret_123",
+            session=sess,
+            min_interval_seconds=0.0,
+            sleep_fn=lambda _: None,
+        )
+        bars = client.fetch_time_series("XAU/USD", "5min", outputsize=2)
+        self.assertEqual(len(bars), 2)
+        self.assertEqual(bars[-1]["Close"], 2656.0)
+
+        with self.assertRaises(ValueError) as ctx_err:
+            client.fetch_time_series("NDX", "1day", outputsize=10)
+        self.assertNotIn("td_secret_123", str(ctx_err.exception))
+        self.assertIn("NDX", client.unavailable_symbols)
+
+    def test_fetch_macro_and_cot_context_mocked(self):
+        obs_dfii10 = [
+            {"date": (datetime(2026, 2, 1) + timedelta(days=i)).strftime("%Y-%m-%d"), "value": f"{2.10 - 0.02 * i:.2f}"}
+            for i in range(15)
+        ]
+
+        def handler(url, params):
+            if "api.stlouisfed.org" in url:
+                sid = params.get("series_id")
+                if sid == "DFII10":
+                    return _DummyResponse(200, json_data={"observations": obs_dfii10})
+                return _DummyResponse(200, json_data={"observations": [{"date": "2026-02-15", "value": "2.35"}]})
+            if "publicreporting.cftc.gov" in url:
+                rows = [
+                    {
+                        "report_date_as_yyyy_mm_dd": f"2026-01-{10 + i:02d}T00:00:00.000",
+                        "open_interest_all": "500000",
+                        "m_money_positions_long_all": str(210000 + i * 2000),
+                        "m_money_positions_short_all": "70000",
+                    }
+                    for i in range(6)
+                ]
+                return _DummyResponse(200, json_data=rows)
+            return _DummyResponse(404)
+
+        sess = _DummyHttpSession(get_handler=handler)
+        warnings = []
+        macro_ctx, cot_map = session_alerts.fetch_macro_and_cot_context(
+            watchlist=["XAUUSD"],
+            fred_api_key="fred_mock_ok",
+            warnings=warnings,
+            session=sess,
+        )
+        self.assertEqual(macro_ctx["fred_mode"], "JSON API Oficial")
+        self.assertIsNotNone(macro_ctx["real_yield_10y"])
+        self.assertLess(macro_ctx["real_yield_z"], 0.0)
+        self.assertAlmostEqual(macro_ctx["breakeven_10y"], 2.35)
+        self.assertIn("XAUUSD", cot_map)
+        self.assertGreater(cot_map["XAUUSD"]["net"], 100000)
+
+    def test_format_and_send_telegram_messages_escapes_and_chunks(self):
+        huge_warning = "Riesgo <alerta> & test " * 250
+        report = {
+            "session_context": {
+                "session": "NY",
+                "session_label": "Pre/Apertura Nueva York",
+                "ny_time": "2026-03-10 08:30 EDT",
+                "london_time": "2026-03-10 12:30 GMT",
+                "caracas_time": "2026-03-10 08:30 VET",
+            },
+            "macro_context": {
+                "fred_mode": "JSON API Oficial",
+                "real_yield_10y": 1.92,
+                "real_yield_z": -1.1,
+                "breakeven_10y": 2.34,
+            },
+            "assets": [
+                {
+                    "symbol": "XAUUSD",
+                    "data_source": "Twelve Data (XAU/USD)",
+                    "price": 2655.4,
+                    "verdict": "COMPRA (DCE)",
+                    "entry_model": "DCE",
+                    "risk_pct": 1.0,
+                    "trend_mode": "PRO-TENDENCIA (80%)",
+                    "fase_0": {"fase": "Alcista Fuerte", "atr_relativo": 1.21, "ema200_slope": 0.14},
+                    "macro_cot": {"macro_bias": "ALCISTA", "cot_pctl_52w": 78.5, "cot_regime": "Alcista"},
+                    "htf_structure": {
+                        "bias": "ALCISTA",
+                        "daily": {"last_bos": {"type": "BOS_ALCISTA", "level": 2640.0}},
+                        "h4": {"trading_range": {"zone": "DISCOUNT", "position_pct": 35.2}},
+                    },
+                    "pools": {"pwh": 2700.0, "pwl": 2610.0, "pdh": 2675.0, "pdl": 2635.0, "arl_l": 2642.0, "arl_h": 2658.0},
+                    "liquidity_node_filter": {"near_pool": True, "nearest_pool": 2642.0},
+                    "sweeps": {"sweeps_bullish": [{"pool": "ARL_L", "level": 2642.0}], "sweeps_bearish": [], "htf_hierarchy_warning": None},
+                    "tridente_h4": {"signal": "TRIDENTE_ALCISTA"},
+                    "ltf": {
+                        "poi": {"type": "OB_ALCISTA", "classification": "Extremo", "open_entry": 2645.0, "eq_50": 2643.5},
+                        "inf": {"type": "INF_ALCISTA", "low": 2646.0, "high": 2651.0},
+                        "reason": "Sweep ARL_L & BOS <confirmado>",
+                    },
+                    "trade_plan": {
+                        "entry": 2645.0,
+                        "entry_eq_50": 2643.5,
+                        "stop_loss": 2639.0,
+                        "tp1_irl_be": 2654.0,
+                        "tp2_daily": 2675.0,
+                        "tp3_weekly_erl": 2700.0,
+                        "rr_tp2": 5.0,
+                        "management": "TP1 + BE",
+                    },
+                }
+            ],
+            "warnings": [huge_warning],
+        }
+        chunks = session_alerts.format_telegram_messages(report, max_chars=4000)
+        self.assertGreaterEqual(len(chunks), 2)
+        for ch in chunks:
+            self.assertLessEqual(len(ch), 4000)
+        full_text = "\n".join(chunks)
+        self.assertIn("&lt;confirmado&gt;", full_text)
+        self.assertIn("&amp;", full_text)
+
+        posted = []
+
+        def post_handler(url, payload):
+            posted.append((url, payload))
+            return _DummyResponse(200, json_data={"ok": True, "result": {"message_id": len(posted)}})
+
+        sess = _DummyHttpSession(post_handler=post_handler)
+        res = session_alerts.send_telegram_messages(
+            chunks, bot_token="12345:secret_tg_tok", chat_id="-100998877", session=sess
+        )
+        self.assertEqual(len(res), len(chunks))
+        self.assertEqual(posted[0][1]["parse_mode"], "HTML")
+        self.assertEqual(posted[0][1]["chat_id"], "-100998877")
+
+        fail_sess = _DummyHttpSession(
+            post_handler=lambda u, p: _DummyResponse(401, http_err_msg=f"401 Unauthorized for url {u}")
+        )
+        with self.assertRaises(RuntimeError) as err_ctx:
+            session_alerts.send_telegram_messages(
+                ["hola"], bot_token="12345:secret_tg_tok", chat_id="-100", session=fail_sess
+            )
+        self.assertNotIn("secret_tg_tok", str(err_ctx.exception))
+
+    def test_telegram_error_description_and_getupdates_discovery(self):
+        # 1. HTTP 400 con JSON description de Telegram se muestra sin exponer bot_token
+        bad_sess = _DummyHttpSession(
+            post_handler=lambda u, p: _DummyResponse(
+                400,
+                json_data={"ok": False, "error_code": 400, "description": "Bad Request: wrong chat format"},
+            ),
+            get_handler=lambda u, p: _DummyResponse(200, json_data={"ok": True, "result": []}),
+        )
+        with self.assertRaises(RuntimeError) as ctx_400:
+            session_alerts.send_telegram_messages(
+                ["test"], bot_token="8852461941:secret_abc", chat_id="-100111", session=bad_sess
+            )
+        self.assertIn("Bad Request: wrong chat format", str(ctx_400.exception))
+        self.assertNotIn("secret_abc", str(ctx_400.exception))
+
+        # 2. chat_id vacío o igual al ID propio del bot ("8852461941") descubre el chat real vía getUpdates
+        for wrong_chat in ("", "8852461941"):
+            posted_targets = []
+
+            def get_updates(url, params):
+                self.assertIn("/getUpdates", url)
+                return _DummyResponse(
+                    200,
+                    json_data={
+                        "ok": True,
+                        "result": [
+                            {"update_id": 1, "message": {"chat": {"id": 8852461941}, "text": "self"}},
+                            {"update_id": 2, "message": {"chat": {"id": 555123456}, "text": "/start"}},
+                        ],
+                    },
+                )
+
+            def post_msg(url, payload):
+                posted_targets.append(payload["chat_id"])
+                return _DummyResponse(200, json_data={"ok": True, "result": {"message_id": 77}})
+
+            sess = _DummyHttpSession(get_handler=get_updates, post_handler=post_msg)
+            res = session_alerts.send_telegram_messages(
+                ["Alerta OK"], bot_token="8852461941:secret_abc", chat_id=wrong_chat, session=sess
+            )
+            self.assertEqual(len(res), 1)
+            self.assertEqual(posted_targets, ["555123456"])
+
+    def test_e2e_run_session_pipeline_mocked(self):
+        daily = _make_ohlcv_bars(datetime(2026, 1, 1, tzinfo=timezone.utc), 60, 1440, _linspace(2500.0, 2650.0, 60), spread=6.0)
+        h4 = _make_ohlcv_bars(datetime(2026, 1, 15, tzinfo=timezone.utc), 130, 240, _linspace(2550.0, 2650.0, 130), spread=4.0)
+        m5 = _make_ohlcv_bars(datetime(2026, 3, 1, tzinfo=timezone.utc), 60, 5, _linspace(2640.0, 2660.0, 60), spread=1.5)
+        m15 = session_alerts.resample_ohlcv(m5, "15min")
+
+        posted = []
+
+        def post_handler(url, payload):
+            posted.append(payload)
+            return _DummyResponse(200, json_data={"ok": True, "result": {"message_id": 99}})
+
+        sess = _DummyHttpSession(post_handler=post_handler)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_file = Path(tmpdir) / "session_alert_latest.json"
+            with (
+                patch.dict(
+                    os.environ,
+                    {
+                        "FRED_API_KEY": "fred_demo",
+                        "TWELVE_DATA_API_KEY": "td_demo",
+                        "TELEGRAM_BOT_TOKEN": "111:tg_demo",
+                        "TELEGRAM_CHAT_ID": "999888",
+                    },
+                ),
+                patch.object(
+                    session_alerts,
+                    "fetch_macro_and_cot_context",
+                    return_value=(
+                        {"real_yield_10y": 1.88, "breakeven_10y": 2.31, "real_yield_z": -1.0, "fred_mode": "JSON API Oficial"},
+                        {"XAUUSD": {"net": 210000, "percentile_52w": 81.0, "regime": "Alcista"}},
+                    ),
+                ),
+                patch.object(
+                    session_alerts,
+                    "fetch_asset_multi_tf",
+                    side_effect=lambda asset_key, td_client, warnings: {
+                        "daily": daily,
+                        "h4": h4,
+                        "m15": m15,
+                        "m5": m5,
+                        "source": f"Mock ({asset_key})",
+                    },
+                ),
+            ):
+                report = session_alerts.run_session_pipeline(
+                    session_name="NY",
+                    watchlist=["XAUUSD", "USTECH100"],
+                    enforce_window=False,
+                    dry_run=False,
+                    output_path=out_file,
+                    http_session=sess,
+                )
+                self.assertEqual(report["status"], "OK")
+                self.assertTrue(out_file.exists())
+                saved = json.loads(out_file.read_text(encoding="utf-8"))
+                self.assertEqual(saved["session_context"]["session"], "NY")
+                self.assertEqual(len(saved["assets"]), 2)
+                self.assertTrue(saved["telegram_delivery"]["sent"])
+                self.assertGreaterEqual(len(posted), 1)
+
+                posted.clear()
+                dry = session_alerts.run_session_pipeline(
+                    session_name="LONDON",
+                    watchlist=["XAUUSD"],
+                    enforce_window=False,
+                    dry_run=True,
+                    output_path=out_file,
+                    http_session=sess,
+                )
+                self.assertTrue(dry["telegram_delivery"]["dry_run"])
+                self.assertFalse(dry["telegram_delivery"]["sent"])
+                self.assertEqual(len(posted), 0)
+
+                skipped = session_alerts.run_session_pipeline(
+                    session_name="auto",
+                    watchlist=["XAUUSD"],
+                    enforce_window=True,
+                    dry_run=False,
+                    output_path=out_file,
+                    now_utc=datetime(2026, 3, 10, 15, 0, tzinfo=timezone.utc),
+                    http_session=sess,
+                )
+                self.assertEqual(skipped["status"], "SKIPPED_OUTSIDE_WINDOW")
+                self.assertEqual(len(posted), 0)
+
+    def test_workflow_yaml_contract(self):
+        wf_path = REPO_DIR / ".github" / "workflows" / "session_alerts.yml"
+        self.assertTrue(wf_path.exists())
+        text = wf_path.read_text(encoding="utf-8")
+        for required in (
+            'cron: "5 23 * * 0-4"',
+            'cron: "5 0 * * 1-5"',
+            'cron: "5 7,8 * * 1-5"',
+            'cron: "30 12,13 * * 1-5"',
+            "workflow_dispatch:",
+            "environment: FRED_API_KEY",
+            "TELEGRAM_BOT_TOKEN:",
+            "TELEGRAM_CHAT_ID:",
+            "TWELVE_DATA_API_KEY:",
+            "FRED_API_KEY:",
+        ):
+            self.assertIn(required, text)
+
+
+if __name__ == "__main__":
+    unittest.main()
