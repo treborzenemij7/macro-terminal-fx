@@ -2,7 +2,7 @@ name: Session SMC & Liquidity Telegram Alerts
 
 on:
   schedule:
-    # Outlook Macro Semanal G8 (IDEKFX) previo a apertura dominical de Asia: Dom 22:00 UTC
+    # Outlook Macro Semanal G8 previo a apertura dominical de Asia: Dom 22:00 UTC
     - cron: "0 22 * * 0"
     # Apertura de Asia: 19:00 America/New_York (EDT=23:05 UTC Dom-Jue | EST=00:05 UTC Lun-Vie)
     - cron: "5 23 * * 0-4"

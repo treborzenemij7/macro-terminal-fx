@@ -1,8 +1,7 @@
-"""Motor Fundamental G8 (IDEKFX) + Riesgo de Noticias de Alto Impacto (Python Puro).
+"""Motor Fundamental G8 + Riesgo de Noticias de Alto Impacto (Python Puro).
 
-Integra lo mejor de `idekfx-fundamental-bot` (feeds JSON estructurados de
-lastweek + thisweek en FairEconomy/Forex Factory) e `idekfx-bot` (lista ampliada
-de indicadores inversos, multiplicadores K/M/B/T y calendario NY DST), añadiendo:
+Integra feeds JSON estructurados de lastweek + thisweek en FairEconomy/Forex Factory,
+lista ampliada de indicadores inversos, multiplicadores K/M/B/T y calendario NY DST, añadiendo:
   - Radar de noticias de ALTO IMPACTO en las próximas 24h y alerta inminente (<2h).
   - Mapa directo de sesgo fundamental por par/activo (XAUUSD, USTECH100, DXY, EURUSD, USDJPY).
   - Formato HTML seguro segmentado (<=4000 chars) sin etiquetas abiertas partidas.
@@ -40,7 +39,7 @@ INVERSE_INDICATOR_KEYWORDS = (
 )
 
 _DEFAULT_HEADERS = {
-    "User-Agent": "MacroQuantTerminal/3.0 (Tridente-IDEKFX; Institutional Research)",
+    "User-Agent": "MacroQuantTerminal/3.0 (Tridente; Institutional Research)",
 }
 
 _UNIT_MULTIPLIERS = {
@@ -400,7 +399,7 @@ def _pack_html_sections(sections: list[str], max_chars: int = 4000) -> list[str]
             current = part
     if current:
         chunks.append(current)
-    return chunks or ["<b>IDEKFX × TRIDENTE</b>: Sin contenido."]
+    return chunks or ["<b>TRIDENTE</b>: Sin contenido."]
 
 
 def format_weekly_fundamental_telegram(
@@ -419,7 +418,7 @@ def format_weekly_fundamental_telegram(
     upcoming = g8_report.get("upcoming_high_impact") or []
 
     header_lines = [
-        "🏛️ <b>TRIDENTE × IDEKFX | OUTLOOK FUNDAMENTAL G8</b>",
+        "🏛️ <b>TRIDENTE | OUTLOOK FUNDAMENTAL G8</b>",
         f"<i>Corte: {e(g8_report.get('generated_at', 'UTC'))} | VE: {e(ctx.get('caracas_time', '--'))}</i>",
         (
             f"<b>Pulso FRED:</b> DFII10=<code>{e(macro.get('real_yield_10y') if macro.get('real_yield_10y') is not None else 'N/D')}%</code> "
@@ -479,5 +478,5 @@ def format_weekly_fundamental_telegram(
             )
         sections.append("\n".join(cur_lines))
 
-    sections.append("🔱 <i>TRIDENTE × IDEKFX · Confirmación Direccional Institucional</i>")
+    sections.append("🔱 <i>TRIDENTE · Confirmación Direccional Institucional</i>")
     return _pack_html_sections(sections, max_chars=max_chars)

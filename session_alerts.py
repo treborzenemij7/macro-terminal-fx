@@ -566,7 +566,7 @@ def sync_telegram_bot_commands(bot_token: str, session: Any = None) -> bool:
         client = requests_mod
 
     commands = [
-        {"command": "start", "description": "Activar bot TRIDENTE x IDEKFX"},
+        {"command": "start", "description": "Activar bot TRIDENTE"},
         {"command": "reporte", "description": "Último reporte SMC + Albercas"},
         {"command": "macro", "description": "Sesgo semanal G8 + FRED + COT"},
         {"command": "ayuda", "description": "Guía rápida de modelos y perfiles"},
@@ -583,7 +583,7 @@ def sync_telegram_bot_commands(bot_token: str, session: Any = None) -> bool:
 
 
 def format_telegram_messages(report: dict[str, Any], max_chars: int = 4000) -> list[str]:
-    """Formatea el reporte integrado TRIDENTE x IDEKFX en bloques HTML seguros (<=4000 chars)."""
+    """Formatea el reporte integrado TRIDENTE en bloques HTML seguros (<=4000 chars)."""
     e = lambda v: html.escape(str(v))
     ctx = report.get("session_context") or {}
     macro = report.get("macro_context") or {}
@@ -611,7 +611,7 @@ def format_telegram_messages(report: dict[str, Any], max_chars: int = 4000) -> l
             ry_note = "Subiendo (presión bajista XAU/TECH)"
 
     header_parts = [
-        f"🔱 <b>TRIDENTE × IDEKFX | SESIÓN {e(ctx.get('session', 'AUTO'))}</b>",
+        f"🔱 <b>TRIDENTE | SESIÓN {e(ctx.get('session', 'AUTO'))}</b>",
         f"<i>{e(ctx.get('session_label', ''))}</i>",
         (
             f"🕒 NY: <code>{e(ctx.get('ny_time', ''))}</code> | "
@@ -627,7 +627,7 @@ def format_telegram_messages(report: dict[str, Any], max_chars: int = 4000) -> l
         ),
     ]
 
-    # Semáforo Fundamental G8 (IDEKFX) + Radar de Noticias de Alto Impacto 24h
+    # Semáforo Fundamental G8 + Radar de Noticias de Alto Impacto 24h
     g8_currencies = g8_report.get("currencies") or {}
     if g8_currencies:
         row_1 = []
@@ -643,7 +643,7 @@ def format_telegram_messages(report: dict[str, Any], max_chars: int = 4000) -> l
             else:
                 row_2.append(pill)
         g8_lines = [
-            "🌍 <b>Semáforo Fundamental G8 (IDEKFX):</b>",
+            "🌍 <b>Semáforo Fundamental G8:</b>",
             " · ".join(row_1) + "\n" + " · ".join(row_2),
         ]
         upcoming_high = g8_report.get("upcoming_high_impact") or []
@@ -814,7 +814,7 @@ def format_telegram_messages(report: dict[str, Any], max_chars: int = 4000) -> l
         warn_lines = ["⚙️ <b>Notas Técnicas / Fallbacks:</b>"] + [f"- {e(w)}" for w in warnings[:6]]
         sections.append("\n".join(warn_lines))
 
-    sections.append("🔱 <i>TRIDENTE × IDEKFX · Bot Cuantitativo Unificado</i>")
+    sections.append("🔱 <i>TRIDENTE · Bot Cuantitativo Unificado</i>")
     return fundamental_g8._pack_html_sections(sections, max_chars=max_chars)
 
 
@@ -948,7 +948,7 @@ def run_session_pipeline(
     custom_alerts: Optional[list[dict[str, Any]]] = None,
     sync_commands: bool = False,
 ) -> dict[str, Any]:
-    """Ejecuta el flujo unificado TRIDENTE x IDEKFX y notifica exclusivamente a Telegram."""
+    """Ejecuta el flujo unificado TRIDENTE y notifica exclusivamente a Telegram."""
     mode_norm = (mode or "session").strip().lower()
     if mode_norm not in {"session", "weekly"}:
         mode_norm = "session"
@@ -1076,7 +1076,7 @@ def run_session_pipeline(
 
 def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Bot unificado TRIDENTE x IDEKFX (SMC + Albercas + G8 + FRED + COT) para Telegram."
+        description="Bot unificado TRIDENTE (SMC + Albercas + G8 + FRED + COT) para Telegram."
     )
     parser.add_argument(
         "--mode",

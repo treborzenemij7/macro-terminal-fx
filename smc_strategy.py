@@ -1638,7 +1638,7 @@ def compute_confluence_score(
     fund_bias = fundamental_ctx.get("bias", "NEUTRO")
     if ref_dir in {"ALCISTA", "BAJISTA"} and fund_bias == ref_dir:
         score += 15
-        factors.append(f"IDEKFX G8 {fund_bias} (+15)")
+        factors.append(f"Fundamental G8 {fund_bias} (+15)")
     elif fund_bias == "NEUTRO":
         score += 5
 
