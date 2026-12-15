@@ -1467,6 +1467,245 @@ def detect_ltf_confirmation(
     }
 
 
+RISK_PROFILES: dict[str, dict[str, Any]] = {
+    "Conservador": {
+        "multiplier": 0.5,
+        "allow_counter_trend": False,
+        "ct_override_confluence": 70,
+        "max_risk_pct": 0.75,
+        "label": "Conservador (0.5x)",
+    },
+    "Moderado": {
+        "multiplier": 1.0,
+        "allow_counter_trend": True,
+        "ct_override_confluence": 50,
+        "max_risk_pct": 1.5,
+        "label": "Moderado (1.0x)",
+    },
+    "Agresivo": {
+        "multiplier": 1.5,
+        "allow_counter_trend": True,
+        "ct_override_confluence": 40,
+        "max_risk_pct": 2.0,
+        "label": "Agresivo (1.5x)",
+    },
+}
+
+
+def normalize_risk_profile(name: str = "Moderado") -> str:
+    """Normaliza nombre de perfil de riesgo proveniente de Tridente o CLI."""
+    key = (name or "Moderado").strip().lower()
+    if key in {"conservador", "conservative", "low", "bajo"}:
+        return "Conservador"
+    if key in {"agresivo", "aggressive", "high", "alto"}:
+        return "Agresivo"
+    return "Moderado"
+
+
+def compute_rsi(df: Any, period: int = 14) -> dict[str, Any]:
+    """Calcula RSI-14 (suavizado Wilder) en Python puro para contexto de momentum H4."""
+    bars = normalize_ohlcv_bars(df)
+    if len(bars) < period + 1:
+        return {"value": None, "state": "N/D"}
+
+    closes = [b["Close"] for b in bars]
+    gains: list[float] = []
+    losses: list[float] = []
+    for i in range(1, len(closes)):
+        delta = closes[i] - closes[i - 1]
+        gains.append(max(delta, 0.0))
+        losses.append(max(-delta, 0.0))
+
+    avg_gain = sum(gains[:period]) / period
+    avg_loss = sum(losses[:period]) / period
+    for g, l in zip(gains[period:], losses[period:]):
+        avg_gain = ((avg_gain * (period - 1)) + g) / period
+        avg_loss = ((avg_loss * (period - 1)) + l) / period
+
+    if avg_loss == 0.0:
+        rsi = 100.0 if avg_gain > 0.0 else 50.0
+    else:
+        rs = avg_gain / avg_loss
+        rsi = 100.0 - (100.0 / (1.0 + rs))
+
+    if rsi >= 70.0:
+        state = "Sobrecompra"
+    elif rsi <= 30.0:
+        state = "Sobreventa"
+    else:
+        state = "Saludable"
+    return {"value": round(rsi, 1), "state": state}
+
+
+def evaluate_price_alerts(
+    symbol: str,
+    current_price: Optional[float],
+    pools: dict[str, Any],
+    custom_alerts: Optional[list[dict[str, Any]]] = None,
+) -> dict[str, Any]:
+    """Evalúa alertas predictivas MAYOR A / MENOR A y calcula distancia a piscinas superior/inferior."""
+    sym = (symbol or "").upper().strip()
+    decimals = _decimals_for_symbol(sym, current_price)
+    triggered: list[dict[str, Any]] = []
+    watching: list[dict[str, Any]] = []
+
+    if current_price is not None and custom_alerts:
+        for raw in custom_alerts:
+            if not isinstance(raw, dict):
+                continue
+            a_sym = str(raw.get("symbol") or "").upper().strip()
+            if a_sym != sym:
+                continue
+            cond = str(raw.get("condition") or "").upper().strip()
+            thresh = _to_finite_float(raw.get("price") if raw.get("price") is not None else raw.get("priceThreshold"))
+            if thresh is None or cond not in {"MAYOR A", "MENOR A", ">", "<", ">=", "<="}:
+                continue
+            is_above = cond in {"MAYOR A", ">", ">="}
+            hit = (current_price >= thresh) if is_above else (current_price <= thresh)
+            label_cond = "MAYOR A" if is_above else "MENOR A"
+            entry = {
+                "symbol": sym,
+                "condition": label_cond,
+                "threshold": round(thresh, decimals),
+                "current_price": round(current_price, decimals),
+                "triggered": hit,
+            }
+            if hit:
+                triggered.append(entry)
+            else:
+                watching.append(entry)
+
+    next_resistance: Optional[dict[str, Any]] = None
+    next_support: Optional[dict[str, Any]] = None
+    if current_price is not None and current_price > 0:
+        named_highs = pools.get("named_high_pools") or {}
+        named_lows = pools.get("named_low_pools") or {}
+        all_named: list[tuple[str, float]] = []
+        for k, v in list(named_highs.items()) + list(named_lows.items()):
+            fv = _to_finite_float(v)
+            if fv is not None:
+                all_named.append((k.upper(), fv))
+
+        above = [(name, lvl) for name, lvl in all_named if lvl > current_price]
+        below = [(name, lvl) for name, lvl in all_named if lvl < current_price]
+        if above:
+            r_name, r_lvl = min(above, key=lambda x: x[1] - current_price)
+            next_resistance = {
+                "name": r_name,
+                "level": round(r_lvl, decimals),
+                "dist_pct": round(((r_lvl - current_price) / current_price) * 100.0, 2),
+            }
+        if below:
+            s_name, s_lvl = max(below, key=lambda x: x[1])
+            next_support = {
+                "name": s_name,
+                "level": round(s_lvl, decimals),
+                "dist_pct": round(((current_price - s_lvl) / current_price) * 100.0, 2),
+            }
+
+    return {
+        "triggered": triggered,
+        "watching": watching,
+        "next_resistance_pool": next_resistance,
+        "next_support_pool": next_support,
+    }
+
+
+def compute_confluence_score(
+    direction: str,
+    htf_bias: str,
+    fase_0: dict[str, Any],
+    macro_cot: dict[str, Any],
+    fundamental_ctx: dict[str, Any],
+    sweeps: dict[str, Any],
+    near_pool: bool,
+    tridente_h4: dict[str, Any],
+    ltf: dict[str, Any],
+    tr_zone: str,
+) -> dict[str, Any]:
+    """Calcula puntuación cuantitativa de confluencia (0-100) entre Macro, G8, COT, Fase 0 y SMC."""
+    ref_dir = "ALCISTA" if direction == "COMPRA" else ("BAJISTA" if direction == "VENTA" else htf_bias)
+    score = 0
+    factors: list[str] = []
+
+    macro_bias = macro_cot.get("macro_bias", "NEUTRO")
+    if ref_dir in {"ALCISTA", "BAJISTA"} and macro_bias == ref_dir:
+        score += 15
+        factors.append(f"FRED DFII10 {macro_bias} (+15)")
+    elif macro_bias == "NEUTRO":
+        score += 5
+
+    fund_bias = fundamental_ctx.get("bias", "NEUTRO")
+    if ref_dir in {"ALCISTA", "BAJISTA"} and fund_bias == ref_dir:
+        score += 15
+        factors.append(f"IDEKFX G8 {fund_bias} (+15)")
+    elif fund_bias == "NEUTRO":
+        score += 5
+
+    cot_bias = str(macro_cot.get("cot_bias", "NEUTRO"))
+    if ref_dir in {"ALCISTA", "BAJISTA"} and ref_dir in cot_bias:
+        score += 15
+        factors.append(f"COT 52s {cot_bias} (+15)")
+    elif cot_bias == "NEUTRO":
+        score += 5
+
+    fase_bias = fase_0.get("trend_bias", "NEUTRO")
+    if ref_dir in {"ALCISTA", "BAJISTA"} and fase_bias == ref_dir and htf_bias == ref_dir:
+        score += 20
+        factors.append(f"Fase 0 + HTF {ref_dir} (+20)")
+    elif ref_dir in {"ALCISTA", "BAJISTA"} and (fase_bias == ref_dir or htf_bias == ref_dir):
+        score += 10
+        factors.append(f"Alineación parcial Fase 0/HTF (+10)")
+
+    sweep_dir = sweeps.get("dominant_sweep_direction", "NINGUNA")
+    if ref_dir in {"ALCISTA", "BAJISTA"} and sweep_dir == ref_dir:
+        score += 10
+        factors.append(f"Barrido LG {sweep_dir} (+10)")
+    if near_pool:
+        score += 5
+        factors.append("Precio en nodo de liquidez (+5)")
+    trid_sig = str(tridente_h4.get("signal", "NINGUNO"))
+    if (ref_dir == "ALCISTA" and trid_sig == "TRIDENTE_ALCISTA") or (
+        ref_dir == "BAJISTA" and trid_sig == "TRIDENTE_BAJISTA"
+    ):
+        score += 5
+        factors.append(f"{trid_sig} (+5)")
+
+    model = ltf.get("model", "ESPERAR")
+    if model in {"DCE", "CE"}:
+        score += 10
+        factors.append(f"Modelo LTF {model} (+10)")
+    elif model in {"IPDA", "S2B", "B2S"}:
+        score += 6
+        factors.append(f"Modelo LTF {model} (+6)")
+
+    if (ref_dir == "ALCISTA" and tr_zone == "DISCOUNT") or (ref_dir == "BAJISTA" and tr_zone == "PREMIUM"):
+        score += 5
+        factors.append(f"Zona TR {tr_zone} (+5)")
+
+    if sweeps.get("htf_hierarchy_conflict"):
+        score -= 25
+        factors.append("Conflicto jerarquía HTF (-25)")
+    if fundamental_ctx.get("imminent_risk_2h"):
+        score -= 15
+        factors.append("Noticia HIGH <2h (-15)")
+
+    score = max(0, min(100, int(score)))
+    if score >= 85:
+        star_n = 5
+    elif score >= 68:
+        star_n = 4
+    elif score >= 50:
+        star_n = 3
+    elif score >= 32:
+        star_n = 2
+    else:
+        star_n = 1
+    stars = ("★" * star_n) + ("☆" * (5 - star_n))
+
+    return {"score": score, "stars": stars, "factors": factors}
+
+
 def _evaluate_macro_cot_alignment(
     symbol: str,
     dfii10: Optional[float],
@@ -1524,8 +1763,11 @@ def evaluate_asset_strategy(
     df_m5: Any,
     macro_context: Optional[dict[str, Any]] = None,
     cot_summary: Optional[dict[str, Any]] = None,
+    fundamental_context: Optional[dict[str, Any]] = None,
+    risk_profile: str = "Moderado",
+    custom_alerts: Optional[list[dict[str, Any]]] = None,
 ) -> dict[str, Any]:
-    """Ejecuta evaluación institucional completa por activo (Macro + Fase 0 + SMC + Albercas)."""
+    """Ejecuta evaluación institucional completa por activo (Macro + G8 + COT + Fase 0 + SMC + Albercas)."""
     daily = normalize_ohlcv_bars(df_daily)
     h4 = normalize_ohlcv_bars(df_h4)
     m15 = normalize_ohlcv_bars(df_m15)
@@ -1538,8 +1780,15 @@ def evaluate_asset_strategy(
     if current_price is not None:
         current_price = round(current_price, decimals)
 
+    change_pct: Optional[float] = None
+    if current_price is not None and len(daily) >= 2 and daily[-2]["Close"] > 0:
+        change_pct = round(((current_price - daily[-2]["Close"]) / daily[-2]["Close"]) * 100.0, 2)
+    elif current_price is not None and price_source and price_source[0]["Open"] > 0:
+        change_pct = round(((current_price - price_source[0]["Open"]) / price_source[0]["Open"]) * 100.0, 2)
+
     fase_src = h4 if len(h4) >= 20 else daily
     fase_0 = summarize_fase_mercado(fase_src, symbol=symbol)
+    rsi_h4 = compute_rsi(h4 if len(h4) >= 15 else daily, period=14)
 
     struct_daily = analyze_htf_structure(daily, symbol=symbol, left=2, right=2)
     struct_h4 = analyze_htf_structure(h4, symbol=symbol, left=2, right=2)
@@ -1581,6 +1830,13 @@ def evaluate_asset_strategy(
         real_yield_z=mc.get("real_yield_z"),
         cot_summary=cot_summary,
     )
+    fund_ctx = fundamental_context or {
+        "bias": "NEUTRO",
+        "driver": "Sin calendario G8",
+        "score_diff": 0,
+        "upcoming_high_impact": [],
+        "imminent_risk_2h": False,
+    }
 
     model = ltf["model"]
     direction = ltf["direction"]
@@ -1589,6 +1845,21 @@ def evaluate_asset_strategy(
         if struct_h4["swings_count"] >= 2
         else struct_daily["trading_range"]["zone"]
     )
+    confluence = compute_confluence_score(
+        direction=direction,
+        htf_bias=htf_bias,
+        fase_0=fase_0,
+        macro_cot=macro_cot,
+        fundamental_ctx=fund_ctx,
+        sweeps=sweeps,
+        near_pool=near_pool,
+        tridente_h4=tridente_h4,
+        ltf=ltf,
+        tr_zone=tr_zone,
+    )
+
+    profile_name = normalize_risk_profile(risk_profile)
+    profile_cfg = RISK_PROFILES[profile_name]
 
     is_pro_trend = (
         (direction == "COMPRA" and htf_bias == "ALCISTA")
@@ -1603,25 +1874,36 @@ def evaluate_asset_strategy(
     if direction in {"COMPRA", "VENTA"} and model != "ESPERAR":
         if is_pro_trend:
             trend_mode = "PRO-TENDENCIA (80%)"
-            risk_pct = 1.0 if model in {"DCE", "CE"} else 0.5
+            base_risk = 1.0 if model in {"DCE", "CE"} else 0.5
         else:
             trend_mode = "CONTRA-TENDENCIA (20%)"
-            risk_pct = 0.5
+            base_risk = 0.5
 
-        if direction == "COMPRA" and tr_zone == "PREMIUM":
-            risk_pct = min(risk_pct, 0.5)
-            zone_warning = "Compra en zona PREMIUM (>50% del TR): riesgo acotado a 0.5% esperando descuento."
-        elif direction == "VENTA" and tr_zone == "DISCOUNT":
-            risk_pct = min(risk_pct, 0.5)
-            zone_warning = "Venta en zona DISCOUNT (<50% del TR): riesgo acotado a 0.5% esperando premio."
-
-        verdict = f"{direction} ({model})"
+        if profile_name == "Conservador" and not is_pro_trend and confluence["score"] < profile_cfg["ct_override_confluence"]:
+            verdict = "ESPERAR"
+            risk_pct = 0.0
+            zone_warning = (
+                f"Perfil Conservador bloquea contra-tendencia con confluencia {confluence['score']}/100 (<70)."
+            )
+        elif profile_name == "Conservador" and fund_ctx.get("imminent_risk_2h"):
+            verdict = "ESPERAR"
+            risk_pct = 0.0
+            zone_warning = "Perfil Conservador bloquea entrada nueva (<2h para noticia HIGH de alto impacto)."
+        else:
+            risk_pct = round(min(base_risk * profile_cfg["multiplier"], profile_cfg["max_risk_pct"]), 2)
+            if direction == "COMPRA" and tr_zone == "PREMIUM":
+                risk_pct = min(risk_pct, 0.5)
+                zone_warning = "Compra en zona PREMIUM (>50% del TR): riesgo acotado a 0.5% esperando descuento."
+            elif direction == "VENTA" and tr_zone == "DISCOUNT":
+                risk_pct = min(risk_pct, 0.5)
+                zone_warning = "Venta en zona DISCOUNT (<50% del TR): riesgo acotado a 0.5% esperando premio."
+            verdict = f"{direction} ({model})"
     else:
         risk_pct = 0.0
         verdict = "ESPERAR"
 
     trade_plan: Optional[dict[str, Any]] = None
-    if current_price is not None and direction in {"COMPRA", "VENTA"} and model != "ESPERAR":
+    if current_price is not None and verdict != "ESPERAR" and direction in {"COMPRA", "VENTA"} and model != "ESPERAR":
         poi = ltf.get("poi")
         atr_ref = fase_0.get("atr") or (current_price * 0.004)
         min_sl_dist = max(atr_ref * 0.25, current_price * 0.0008)
@@ -1703,16 +1985,28 @@ def evaluate_asset_strategy(
                 "management": "TP1 (70% intraday / 25% swing) + mover SL a Break Even; TP2 (20%/50%); TP3 (10%/25%).",
             }
 
+    price_alerts = evaluate_price_alerts(
+        symbol=symbol,
+        current_price=current_price,
+        pools=pools,
+        custom_alerts=custom_alerts,
+    )
+
     return {
         "symbol": symbol.upper(),
         "price": current_price,
+        "change_pct": change_pct,
         "timestamp": _format_ts(price_source[-1]["dt"]) if price_source else None,
         "verdict": verdict,
         "direction": direction if verdict != "ESPERAR" else "NEUTRO",
         "entry_model": model if verdict != "ESPERAR" else "ESPERAR",
         "risk_pct": risk_pct,
+        "risk_profile": profile_name,
         "trend_mode": trend_mode,
+        "confluence": confluence,
+        "rsi_h4": rsi_h4,
         "macro_cot": macro_cot,
+        "fundamental": fund_ctx,
         "fase_0": fase_0,
         "htf_structure": {
             "bias": htf_bias,
@@ -1726,6 +2020,7 @@ def evaluate_asset_strategy(
             "nearest_pool": _safe_float(nearest_pool_val, decimals),
             "tolerance": _safe_float(tol, max(decimals, 4)),
         },
+        "price_alerts": price_alerts,
         "sweeps": sweeps,
         "infs_h4": infs_h4,
         "obs_h4": obs_h4,
@@ -1734,3 +2029,4 @@ def evaluate_asset_strategy(
         "zone_warning": zone_warning,
         "trade_plan": trade_plan,
     }
+

@@ -8,14 +8,15 @@ Plataforma macro-cuantitativa de producción para análisis intermercado (Tipos 
 macro-terminal-fx/
 ├── server.py                # Backend FastAPI ligero (sirve UI, /api/data, /api/cot, /api/refresh)
 ├── fetch_macro.py           # Motor FRED (API JSON + CSV) + Yahoo Finance + CFTC Socrata (5 activos COT)
-├── smc_strategy.py          # Motor Cuantitativo: Fase 0 + SMC (BOS Real/LG, INF, OB) + Albercas + Tridentes
-├── session_alerts.py        # Pipeline horario Asia / Londres / NY -> Notificaciones exclusivas a Telegram
+├── fundamental_g8.py        # Motor IDEKFX G8 (FairEconomy JSON + noticias HIGH próximas + sesgo por par)
+├── smc_strategy.py          # Motor Cuantitativo: Fase 0 + SMC + Albercas + Tridentes + Perfiles + Confluencia
+├── session_alerts.py        # Pipeline unificado TRIDENTE x IDEKFX -> Alertas HTML exclusivas a Telegram
 ├── index.html               # Terminal web oscuro con 3 gráficos ECharts sincronizados + Checklist NY
 ├── sample_macro_data.json   # Datos semilla realistas (MODO DEMO seguro antes del primer refresh)
 ├── start_terminal.bat       # Lanzador automático 1-clic para Windows (venv + uvicorn + navegador)
 ├── requirements.txt         # Dependencias Python de producción
 ├── .github/workflows/
-│   └── session_alerts.yml   # Cron automático DST + workflow_dispatch para alertas Telegram
+│   └── session_alerts.yml   # Cron automático DST + Outlook Semanal G8 + workflow_dispatch
 └── tests/
     ├── test_macro_terminal.py
     └── test_smc_session_alerts.py
@@ -36,32 +37,36 @@ Cada semana calcula:
 - **Percentil Móvil de 52 Semanas (`percentile_52w`)** e **Índice Estocástico COT 52s (`cot_index_52w`)**.
 - **% sobre Open Interest (`net_pct_oi`)** y clasificación de régimen (`Extremo Largo ≥ 85%`, `Alcista`, `Neutro`, `Bajista`, `Extremo Corto ≤ 15%`).
 
-## Alertas Automáticas por Sesión (Solo Telegram)
+## Alertas Automáticas Unificadas (TRIDENTE × IDEKFX -> Telegram)
 
-El flujo `.github/workflows/session_alerts.yml` ejecuta `session_alerts.py` en tres aperturas clave con validación automática de horario de verano (**DST**):
+El flujo `.github/workflows/session_alerts.yml` unifica los tres bots (`macro-terminal-fx` + `idekfx-bot` / `idekfx-fundamental-bot` + `Tridente`) entregando reportes HTML de alta lectura exclusivamente a Telegram (`TRIDENTE7_bot`):
 
-| Sesión | Horario Objetivo | Cron UTC (invierno/verano) | Alcance Analítico |
+| Disparador / Sesión | Horario Objetivo | Cron UTC (invierno/verano) | Alcance Analítico |
 | :--- | :--- | :--- | :--- |
-| **Asia (`ASIA`)** | `19:00 America/New_York` (Dom–Jue) | `5 23 * * 0-4` y `5 0 * * 1-5` | Preparación pre-rango Asia (ARL hasta Frankfurt `07:00 Europe/London`), niveles HTF y Fase 0 |
-| **Londres (`LONDON`)** | `08:00 Europe/London` (Lun–Vie) | `5 7,8 * * 1-5` | Barrido de ARL / Frankfurt, filtros de liquidez, Tridentes y POIs LTF |
-| **Nueva York (`NY`)** | `08:30 America/New_York` (Lun–Vie) | `30 12,13 * * 1-5` | Confirmación pre-apertura NY (`DCE` / `CE` / `IPDA` / `S2B` / `B2S`) + Macro FRED `DFII10` + COT |
+| **Outlook Semanal G8 (`weekly`)** | Domingos `22:00 UTC` (Pre-Asia) | `0 22 * * 0` | Scorecard G8 completo (`USD..NZD`), eventos `HIGH/MEDIUM`, `DFII10`, COT 52s y calendario 72h |
+| **Asia (`ASIA`)** | `19:00 America/New_York` (Dom–Jue) | `5 23 * * 0-4` y `5 0 * * 1-5` | Apertura de Asia, ARL hasta Frankfurt (`07:00 Europe/London`), Fase 0, G8 y radar de niveles |
+| **Londres (`LONDON`)** | `08:00 Europe/London` (Lun–Vie) | `5 7,8 * * 1-5` | Barrido ARL / Frankfurt, Tridentes, filtros de liquidez, confluencia `0–100` y POIs LTF |
+| **Nueva York (`NY`)** | `08:30 America/New_York` (Lun–Vie) | `30 12,13 * * 1-5` | Confirmación pre-NY (`DCE`/`CE`/`IPDA`/`S2B`/`B2S`), riesgo según perfil Tridente, FRED `DFII10` + COT |
 
-### Secretos Requeridos en GitHub Actions
+### Secretos y Variables en GitHub Actions
 
-Configura exactamente estos **4 secretos** en **Settings → Secrets and variables → Actions → Repository secrets** (o dentro del Environment `FRED_API_KEY`, que el workflow ya monta como respaldo):
+Configura estos **4 secretos** en **Settings → Secrets and variables → Actions → Repository secrets** (o dentro del Environment `FRED_API_KEY`):
 
 1. `FRED_API_KEY` — Clave oficial API de FRED (`DFII10`, `T10YIE`).
 2. `TWELVE_DATA_API_KEY` — Clave API de Twelve Data (`XAU/USD`, intento `NDX` con fallback automático a `NQ=F` / `QQQ`).
 3. `TELEGRAM_BOT_TOKEN` — Token del Bot de Telegram (`BotFather`).
 4. `TELEGRAM_CHAT_ID` — ID numérico del chat o canal de Telegram donde recibirás las alertas.
 
+Opcionalmente puedes crear la *Repository variable* `PRICE_ALERTS_JSON` (por ejemplo: `[{"symbol":"XAUUSD","condition":"MAYOR A","price":2700}]`) para disparar alertas predictivas personalizadas estilo **Tridente**.
+
 ### Ejecución Manual y Pruebas en Seco
 
-- **Desde GitHub:** pestaña **Actions → Session SMC & Liquidity Telegram Alerts → Run workflow** (permite elegir sesión `auto`/`ASIA`/`LONDON`/`NY`, `watchlist` y `dry_run`).
+- **Desde GitHub:** pestaña **Actions → Session SMC & Liquidity Telegram Alerts → Run workflow** (elige `mode`: `session` o `weekly`, `session`, `watchlist`, `risk_profile`: `Moderado`/`Conservador`/`Agresivo` y `dry_run`).
 - **Desde terminal local:**
 
 ```bash
-python session_alerts.py --session NY --watchlist XAUUSD,USTECH100 --dry-run
+python session_alerts.py --mode session --session NY --watchlist XAUUSD,USTECH100 --risk-profile Moderado --dry-run
+python session_alerts.py --mode weekly --watchlist XAUUSD,USTECH100 --dry-run
 ```
 
 ## Endpoints del Backend (`server.py`)

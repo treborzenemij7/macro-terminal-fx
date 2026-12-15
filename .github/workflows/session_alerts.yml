@@ -2,6 +2,8 @@ name: Session SMC & Liquidity Telegram Alerts
 
 on:
   schedule:
+    # Outlook Macro Semanal G8 (IDEKFX) previo a apertura dominical de Asia: Dom 22:00 UTC
+    - cron: "0 22 * * 0"
     # Apertura de Asia: 19:00 America/New_York (EDT=23:05 UTC Dom-Jue | EST=00:05 UTC Lun-Vie)
     - cron: "5 23 * * 0-4"
     - cron: "5 0 * * 1-5"
@@ -11,6 +13,14 @@ on:
     - cron: "30 12,13 * * 1-5"
   workflow_dispatch:
     inputs:
+      mode:
+        description: "Tipo de reporte"
+        required: true
+        default: "session"
+        type: choice
+        options:
+          - session
+          - weekly
       session:
         description: "Sesión a evaluar"
         required: true
@@ -26,6 +36,15 @@ on:
         required: true
         default: "XAUUSD,USTECH100"
         type: string
+      risk_profile:
+        description: "Perfil de riesgo (Tridente)"
+        required: true
+        default: "Moderado"
+        type: choice
+        options:
+          - Moderado
+          - Conservador
+          - Agresivo
       dry_run:
         description: "Simular sin enviar mensaje real a Telegram"
         required: true
@@ -45,6 +64,7 @@ jobs:
       TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY || secrets.TWELVEDATA_API_KEY || secrets.TWELVE_API_KEY || secrets.TWELVE_DATA_KEY || secrets.TWELVE_DATA || secrets.TWELVEDATA || secrets.TWELVE }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN || secrets.TELEGRAM_TOKEN || secrets.TG_BOT_TOKEN || secrets.TELEGRAM_BOT || secrets.BOT_TOKEN || secrets.TELEGRAM_API_KEY || secrets.TELEGRAM }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID || secrets.TELEGRAM_CHAT || secrets.TG_CHAT_ID || secrets.CHAT_ID || secrets.TELEGRAM_ID }}
+      PRICE_ALERTS_JSON: ${{ vars.PRICE_ALERTS_JSON || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -74,16 +94,25 @@ jobs:
       - name: Run SMC + Liquidity Session Pipeline (Telegram)
         env:
           EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE_CRON: ${{ github.event.schedule || '' }}
+          INPUT_MODE: ${{ inputs.mode || 'session' }}
           INPUT_SESSION: ${{ inputs.session || 'auto' }}
           INPUT_WATCHLIST: ${{ inputs.watchlist || 'XAUUSD,USTECH100' }}
+          INPUT_RISK_PROFILE: ${{ inputs.risk_profile || 'Moderado' }}
           INPUT_DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: |
           if [ "$EVENT_NAME" = "schedule" ]; then
-            python session_alerts.py --session auto --watchlist "XAUUSD,USTECH100" --enforce-window --output session_alert_latest.json
+            if [ "$SCHEDULE_CRON" = "0 22 * * 0" ]; then
+              python session_alerts.py --mode weekly --session ASIA --watchlist "XAUUSD,USTECH100" --risk-profile "Moderado" --output session_alert_latest.json
+            else
+              python session_alerts.py --mode session --session auto --watchlist "XAUUSD,USTECH100" --enforce-window --risk-profile "Moderado" --output session_alert_latest.json
+            fi
           else
-            ARGS=(--session "$INPUT_SESSION" --watchlist "$INPUT_WATCHLIST" --output session_alert_latest.json)
+            ARGS=(--mode "$INPUT_MODE" --session "$INPUT_SESSION" --watchlist "$INPUT_WATCHLIST" --risk-profile "$INPUT_RISK_PROFILE" --output session_alert_latest.json)
             if [ "$INPUT_DRY_RUN" = "true" ]; then
               ARGS+=(--dry-run)
+            else
+              ARGS+=(--sync-bot-commands)
             fi
             python session_alerts.py "${ARGS[@]}"
           fi
