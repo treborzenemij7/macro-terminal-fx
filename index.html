@@ -1377,15 +1377,31 @@
         return true;
       }
 
+      let isStaticHost = false;
+
       async function loadDashboard() {
         try {
-          const res = await fetch(`/api/data?t=${Date.now()}`, { cache: 'no-store' });
+          let res = await fetch(`/api/data?t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) {
+            res = await fetch(`./macro_dashboard_data.json?t=${Date.now()}`, { cache: 'no-store' });
+            isStaticHost = true;
+          } else {
+            isStaticHost = false;
+          }
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           globalData = await res.json();
           applyPayloadToUI();
-        } catch (err) {
-          document.getElementById('lastUpdated').textContent = `Error conectando con /api/data (${err.message}). Verifica que server.py esté activo.`;
-          showToast(`No se pudieron cargar los datos: ${err.message}`, 'err');
+        } catch (firstErr) {
+          try {
+            const staticRes = await fetch(`./macro_dashboard_data.json?t=${Date.now()}`, { cache: 'no-store' });
+            if (!staticRes.ok) throw new Error(`HTTP ${staticRes.status}`);
+            isStaticHost = true;
+            globalData = await staticRes.json();
+            applyPayloadToUI();
+          } catch (err) {
+            document.getElementById('lastUpdated').textContent = `Error cargando datos (${err.message}).`;
+            showToast(`No se pudieron cargar los datos: ${err.message}`, 'err');
+          }
         }
       }
 
@@ -1394,9 +1410,21 @@
         const txt = document.getElementById('refreshBtnText');
         btn.disabled = true;
         btn.classList.add('is-loading');
-        txt.textContent = 'Descargando FRED/COT...';
+        txt.textContent = isStaticHost ? 'Recargando corte live...' : 'Descargando FRED/COT...';
 
         try {
+          if (isStaticHost) {
+            const res = await fetch(`./macro_dashboard_data.json?t=${Date.now()}`, { cache: 'no-store' });
+            if (!res.ok) throw new Error(`Error HTTP ${res.status}`);
+            globalData = await res.json();
+            applyPayloadToUI();
+            showToast(
+              'Datos recargados desde el último corte en vivo (GitHub Actions actualiza en cada sesión Asia/Londres/NY).',
+              'ok'
+            );
+            return;
+          }
+
           const res = await fetch('/api/refresh', { method: 'POST' });
           const body = await res.json();
           if (res.status === 409) {

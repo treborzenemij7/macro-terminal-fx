@@ -52,7 +52,7 @@ on:
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   run-session-analysis:
@@ -117,11 +117,75 @@ jobs:
             python session_alerts.py "${ARGS[@]}"
           fi
 
+      - name: Build live macro dashboard JSON
+        if: always()
+        run: |
+          python fetch_macro.py
+
+      - name: Write price verification summary
+        if: always()
+        run: |
+          python - << 'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+
+          print("## Live Prices Audit")
+          print("")
+          if Path("macro_dashboard_data.json").exists():
+              dash = json.loads(Path("macro_dashboard_data.json").read_text(encoding="utf-8"))
+              k = dash.get("kpis") or {}
+              srcs = dash.get("market_sources") or {}
+              print(f"### Dashboard Web (`{dash.get('updated_at', '--')}`)")
+              print("| Activo | Precio | Cambio % | Fuente |")
+              print("| :--- | :--- | :--- | :--- |")
+              for sym, key, chg_k in [
+                  ("XAUUSD", "xauusd", "xauusd_chg_pct"),
+                  ("USTECH100", "ustech100", "ustech100_chg_pct"),
+                  ("DXY", "dxy", "dxy_chg_pct"),
+                  ("EURUSD", "eurusd", "eurusd_chg_pct"),
+                  ("USDJPY", "usdjpy", "usdjpy_chg_pct"),
+              ]:
+                  print(f"| {sym} | {k.get(key)} | {k.get(chg_k)}% | {srcs.get(sym, '--')} |")
+              print("")
+
+          if Path("session_alert_latest.json").exists():
+              sa = json.loads(Path("session_alert_latest.json").read_text(encoding="utf-8"))
+              print(f"### Telegram Session Alert (`{sa.get('status')}` | `{sa.get('generated_at', '--')}`)")
+              print("| Activo | Precio | Veredicto | Fuente |")
+              print("| :--- | :--- | :--- | :--- |")
+              for a in sa.get("assets") or []:
+                  print(f"| {a.get('symbol')} | {a.get('price')} | {a.get('verdict')} | {a.get('data_source')} |")
+          PY
+
+      - name: Publish live HTML terminal to gh-pages
+        if: success() && inputs.dry_run != true
+        run: |
+          rm -rf /tmp/gh_pages_site
+          mkdir -p /tmp/gh_pages_site
+          cp index.html /tmp/gh_pages_site/index.html
+          if [ -f macro_dashboard_data.json ]; then
+            cp macro_dashboard_data.json /tmp/gh_pages_site/macro_dashboard_data.json
+          fi
+          if [ -f session_alert_latest.json ]; then
+            cp session_alert_latest.json /tmp/gh_pages_site/session_alert_latest.json
+          fi
+          touch /tmp/gh_pages_site/.nojekyll
+          cd /tmp/gh_pages_site
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "deploy: live macro terminal snapshot (${{ github.run_id }})"
+          git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages --force
+
       - name: Upload session alert JSON artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: session-alert-latest
-          path: session_alert_latest.json
+          path: |
+            session_alert_latest.json
+            macro_dashboard_data.json
           if-no-files-found: ignore
           retention-days: 7
+
