@@ -124,9 +124,9 @@ def detect_session_context(
     ny_wd = now_ny.weekday()   # 0=Lun .. 4=Vie, 5=Sab, 6=Dom
     lon_wd = now_lon.weekday()
 
-    in_asia_window = (ny_wd in {6, 0, 1, 2, 3}) and (dt_time(18, 55) <= ny_t <= dt_time(19, 50))
-    in_london_window = (lon_wd in {0, 1, 2, 3, 4}) and (dt_time(7, 55) <= lon_t <= dt_time(8, 50))
-    in_ny_window = (ny_wd in {0, 1, 2, 3, 4}) and (dt_time(8, 20) <= ny_t <= dt_time(9, 15))
+    in_asia_window = (ny_wd in {6, 0, 1, 2, 3}) and (dt_time(18, 55) <= ny_t <= dt_time(19, 54))
+    in_london_window = (lon_wd in {0, 1, 2, 3, 4}) and (dt_time(7, 55) <= lon_t <= dt_time(8, 54))
+    in_ny_window = (ny_wd in {0, 1, 2, 3, 4}) and (dt_time(8, 15) <= ny_t <= dt_time(9, 14))
 
     req = (forced_session or "auto").strip().upper()
     if req in {"ASIA", "LONDON", "NY"}:
@@ -140,7 +140,7 @@ def detect_session_context(
             active_session = "NY"
         elif ny_t >= dt_time(19, 0) or lon_t < dt_time(7, 0):
             active_session = "ASIA"
-        elif lon_t >= dt_time(7, 0) and ny_t < dt_time(8, 20):
+        elif lon_t >= dt_time(7, 0) and ny_t < dt_time(8, 15):
             active_session = "LONDON"
         else:
             active_session = "NY"
@@ -176,6 +176,36 @@ def should_run_in_schedule_window(
         ctx["session_label"] = SESSION_LABELS["NY"]
         return True, "NY", ctx
     return False, ctx["session"], ctx
+
+
+def _load_sent_dedup_keys(state_path: str | Path) -> list[str]:
+    """Carga lista de claves enviadas desde JSON de estado, devolviendo [] ante ausencia o daño."""
+    p = Path(state_path)
+    if not p.exists():
+        return []
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("sent_keys"), list):
+            return [str(k) for k in data["sent_keys"] if isinstance(k, str)]
+    except Exception:
+        pass
+    return []
+
+
+def _record_sent_dedup_key(
+    state_path: str | Path,
+    key: str,
+    max_entries: int = 40,
+) -> None:
+    """Registra una clave de alerta enviada de forma atómica preservando últimos max_entries."""
+    p = Path(state_path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    keys = _load_sent_dedup_keys(p)
+    if key not in keys:
+        keys.append(key)
+    if max_entries > 0 and len(keys) > max_entries:
+        keys = keys[-max_entries:]
+    fetch_macro.atomic_write_json(p, {"sent_keys": keys})
 
 
 def resample_ohlcv(bars_or_df: Any, rule: str = "15min") -> list[dict[str, Any]]:
@@ -947,6 +977,7 @@ def run_session_pipeline(
     risk_profile: Optional[str] = None,
     custom_alerts: Optional[list[dict[str, Any]]] = None,
     sync_commands: bool = False,
+    dedup_state_path: Optional[str | Path] = None,
 ) -> dict[str, Any]:
     """Ejecuta el flujo unificado TRIDENTE y notifica exclusivamente a Telegram."""
     mode_norm = (mode or "session").strip().lower()
@@ -968,6 +999,23 @@ def run_session_pipeline(
         ctx = detect_session_context(now_utc=now_utc, forced_session=detected_session)
     else:
         ctx = detect_session_context(now_utc=now_utc, forced_session=session_name)
+
+    dedup_day = str(ctx.get("caracas_time") or ctx.get("utc") or "")[:10]
+    dedup_scope = "MACRO" if mode_norm == "weekly" else ctx["session"]
+    dedup_key = f"{dedup_day}:{mode_norm}:{dedup_scope}"
+
+    if enforce_window and dedup_state_path:
+        if dedup_key in _load_sent_dedup_keys(dedup_state_path):
+            skipped_dup = {
+                "status": "SKIPPED_ALREADY_SENT",
+                "mode": mode_norm,
+                "dedup_key": dedup_key,
+                "session_context": ctx,
+                "reason": f"Alerta {dedup_key} ya enviada hoy.",
+            }
+            if output_path:
+                fetch_macro.atomic_write_json(output_path, skipped_dup)
+            return skipped_dup
 
     active_watchlist = [
         sym.strip().upper()
@@ -1067,6 +1115,8 @@ def run_session_pipeline(
             "chunks": len(delivery),
             "results": delivery,
         }
+        if dedup_state_path:
+            _record_sent_dedup_key(dedup_state_path, dedup_key)
 
     if output_path:
         fetch_macro.atomic_write_json(output_path, report)
@@ -1107,6 +1157,11 @@ def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         help="Omite ejecución si el horario actual UTC no coincide con la ventana exacta DST de apertura.",
     )
     parser.add_argument(
+        "--dedup-state-file",
+        default=None,
+        help="Ruta JSON opcional para evitar envíos duplicados en disparos cron de respaldo.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Genera reporte y mensajes sin enviar a Telegram.",
@@ -1136,6 +1191,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         mode=args.mode,
         risk_profile=args.risk_profile,
         sync_commands=args.sync_bot_commands,
+        dedup_state_path=args.dedup_state_file,
     )
     status = result.get("status")
     session_id = (result.get("session_context") or {}).get("session")

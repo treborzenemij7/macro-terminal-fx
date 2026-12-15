@@ -41,12 +41,12 @@ Cada semana calcula:
 
 El flujo `.github/workflows/session_alerts.yml` unifica la lógica macro-cuantitativa y calendario G8 entregando reportes HTML de alta lectura exclusivamente a Telegram (`TRIDENTE7_bot`):
 
-| Disparador / Sesión | Horario Objetivo | Cron UTC (invierno/verano) | Alcance Analítico |
+| Disparador / Sesión | Horario Objetivo | Cron UTC (con respaldo +20/+30m) | Alcance Analítico |
 | :--- | :--- | :--- | :--- |
-| **Outlook Semanal G8 (`weekly`)** | Domingos `22:00 UTC` (Pre-Asia) | `0 22 * * 0` | Scorecard G8 completo (`USD..NZD`), eventos `HIGH/MEDIUM`, `DFII10`, COT 52s y calendario 72h |
-| **Asia (`ASIA`)** | `19:00 America/New_York` (Dom–Jue) | `5 23 * * 0-4` y `5 0 * * 1-5` | Apertura de Asia, ARL hasta Frankfurt (`07:00 Europe/London`), Fase 0, G8 y radar de niveles |
-| **Londres (`LONDON`)** | `08:00 Europe/London` (Lun–Vie) | `5 7,8 * * 1-5` | Barrido ARL / Frankfurt, Tridentes, filtros de liquidez, confluencia `0–100` y POIs LTF |
-| **Nueva York (`NY`)** | `08:30 America/New_York` (Lun–Vie) | `30 12,13 * * 1-5` | Confirmación pre-NY (`DCE`/`CE`/`IPDA`/`S2B`/`B2S`), riesgo según perfil Tridente, FRED `DFII10` + COT |
+| **Informe Macro G8 (`weekly`)** | Dom `18:17 VET` y Lun–Vie `07:17 VET` | `17,47 22 * * 0` y `17,47 11 * * 1-5` | Scorecard G8 completo (`USD..NZD`), eventos `HIGH/MEDIUM`, `DFII10`, COT 52s y calendario |
+| **Asia (`ASIA`)** | `19:00 America/New_York` (Dom–Jue) | `7,27 23 * * 0-4` y `7,27 0 * * 1-5` | Apertura de Asia, ARL hasta Frankfurt (`07:00 Europe/London`), Fase 0, G8 y radar de niveles |
+| **Londres (`LONDON`)** | `08:00 Europe/London` (Lun–Vie) | `7,27 7,8 * * 1-5` | Barrido ARL / Frankfurt, Tridentes, filtros de liquidez, confluencia `0–100` y POIs LTF |
+| **Nueva York (`NY`)** | `08:30 America/New_York` (Lun–Vie) | `23,43 12,13 * * 1-5` | Confirmación pre-NY (`DCE`/`CE`/`IPDA`/`S2B`/`B2S`), riesgo según perfil Tridente, FRED `DFII10` + COT |
 
 ### Secretos y Variables en GitHub Actions
 

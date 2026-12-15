@@ -2,15 +2,16 @@ name: Session SMC & Liquidity Telegram Alerts
 
 on:
   schedule:
-    # Outlook Macro Semanal G8 previo a apertura dominical de Asia: Dom 22:00 UTC
-    - cron: "0 22 * * 0"
-    # Apertura de Asia: 19:00 America/New_York (EDT=23:05 UTC Dom-Jue | EST=00:05 UTC Lun-Vie)
-    - cron: "5 23 * * 0-4"
-    - cron: "5 0 * * 1-5"
-    # Apertura de Londres: 08:00 Europe/London (BST=07:05 UTC | GMT=08:05 UTC Lun-Vie)
-    - cron: "5 7,8 * * 1-5"
-    # Pre/Apertura Nueva York: 08:30 America/New_York (EDT=12:30 UTC | EST=13:30 UTC Lun-Vie)
-    - cron: "30 12,13 * * 1-5"
+    # Informe Macroeconómico G8 + FRED + COT (Domingos 18:17/18:47 VET y Lun-Vie 07:17/07:47 VET)
+    - cron: "17,47 22 * * 0"
+    - cron: "17,47 11 * * 1-5"
+    # Apertura de Asia: 19:00 America/New_York (EDT=23:07/23:27 UTC Dom-Jue | EST=00:07/00:27 UTC Lun-Vie)
+    - cron: "7,27 23 * * 0-4"
+    - cron: "7,27 0 * * 1-5"
+    # Apertura de Londres: 08:00 Europe/London (BST=07:07/07:27 UTC | GMT=08:07/08:27 UTC Lun-Vie)
+    - cron: "7,27 7,8 * * 1-5"
+    # Pre/Apertura Nueva York: 08:30 America/New_York (EDT=12:23/12:43 UTC | EST=13:23/13:43 UTC Lun-Vie)
+    - cron: "23,43 12,13 * * 1-5"
   workflow_dispatch:
     inputs:
       mode:
@@ -80,6 +81,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Restore dedup state & previous gh-pages snapshot
+        run: |
+          git fetch origin gh-pages --depth=1 2>/dev/null || true
+          git show origin/gh-pages:.sent_schedule_state.json > .sent_schedule_state.json 2>/dev/null || echo '{"sent_keys":[]}' > .sent_schedule_state.json
+          git show origin/gh-pages:session_alert_latest.json > .prev_session_alert_latest.json 2>/dev/null || true
+          git show origin/gh-pages:macro_dashboard_data.json > .prev_macro_dashboard_data.json 2>/dev/null || true
+
       - name: Pre-flight secrets check (names only)
         run: |
           for key in FRED_API_KEY TWELVE_DATA_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
@@ -102,10 +110,10 @@ jobs:
           INPUT_DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: |
           if [ "$EVENT_NAME" = "schedule" ]; then
-            if [ "$SCHEDULE_CRON" = "0 22 * * 0" ]; then
-              python session_alerts.py --mode weekly --session ASIA --watchlist "XAUUSD,USTECH100" --risk-profile "Moderado" --output session_alert_latest.json
+            if [ "$SCHEDULE_CRON" = "17,47 22 * * 0" ] || [ "$SCHEDULE_CRON" = "17,47 11 * * 1-5" ]; then
+              python session_alerts.py --mode weekly --session ASIA --watchlist "XAUUSD,USTECH100" --enforce-window --dedup-state-file .sent_schedule_state.json --risk-profile "Moderado" --output session_alert_latest.json
             else
-              python session_alerts.py --mode session --session auto --watchlist "XAUUSD,USTECH100" --enforce-window --risk-profile "Moderado" --output session_alert_latest.json
+              python session_alerts.py --mode session --session auto --watchlist "XAUUSD,USTECH100" --enforce-window --dedup-state-file .sent_schedule_state.json --risk-profile "Moderado" --output session_alert_latest.json
             fi
           else
             ARGS=(--mode "$INPUT_MODE" --session "$INPUT_SESSION" --watchlist "$INPUT_WATCHLIST" --risk-profile "$INPUT_RISK_PROFILE" --output session_alert_latest.json)
@@ -117,8 +125,22 @@ jobs:
             python session_alerts.py "${ARGS[@]}"
           fi
 
+          python - << 'PY' >> "$GITHUB_ENV"
+          import json
+          from pathlib import Path
+
+          p = Path("session_alert_latest.json")
+          if p.exists():
+              d = json.loads(p.read_text(encoding="utf-8"))
+              print(f"PIPELINE_STATUS={d.get('status', 'ERROR')}")
+              print(f"PIPELINE_MODE={d.get('mode', 'session')}")
+          else:
+              print("PIPELINE_STATUS=ERROR")
+              print("PIPELINE_MODE=session")
+          PY
+
       - name: Build live macro dashboard JSON
-        if: always()
+        if: success() && env.PIPELINE_STATUS == 'OK'
         run: |
           python fetch_macro.py
 
@@ -129,7 +151,7 @@ jobs:
           import json
           from pathlib import Path
 
-          print("## Live Prices Audit")
+          print("## Live Prices & Schedule Audit")
           print("")
           if Path("macro_dashboard_data.json").exists():
               dash = json.loads(Path("macro_dashboard_data.json").read_text(encoding="utf-8"))
@@ -150,23 +172,33 @@ jobs:
 
           if Path("session_alert_latest.json").exists():
               sa = json.loads(Path("session_alert_latest.json").read_text(encoding="utf-8"))
-              print(f"### Telegram Session Alert (`{sa.get('status')}` | `{sa.get('generated_at', '--')}`)")
-              print("| Activo | Precio | Veredicto | Fuente |")
-              print("| :--- | :--- | :--- | :--- |")
-              for a in sa.get("assets") or []:
-                  print(f"| {a.get('symbol')} | {a.get('price')} | {a.get('verdict')} | {a.get('data_source')} |")
+              print(f"### Telegram Alert (`{sa.get('status')}` | mode=`{sa.get('mode')}` | `{sa.get('generated_at', '--')}`)")
+              if sa.get("reason"):
+                  print(f"> {sa.get('reason')}")
+              if sa.get("assets"):
+                  print("| Activo | Precio | Veredicto | Fuente |")
+                  print("| :--- | :--- | :--- | :--- |")
+                  for a in sa.get("assets") or []:
+                      print(f"| {a.get('symbol')} | {a.get('price')} | {a.get('verdict')} | {a.get('data_source')} |")
           PY
 
       - name: Publish live HTML terminal to gh-pages
-        if: success() && inputs.dry_run != true
+        if: success() && inputs.dry_run != true && env.PIPELINE_STATUS == 'OK'
         run: |
           rm -rf /tmp/gh_pages_site
           mkdir -p /tmp/gh_pages_site
           cp index.html /tmp/gh_pages_site/index.html
+          if [ -f .sent_schedule_state.json ]; then
+            cp .sent_schedule_state.json /tmp/gh_pages_site/.sent_schedule_state.json
+          fi
           if [ -f macro_dashboard_data.json ]; then
             cp macro_dashboard_data.json /tmp/gh_pages_site/macro_dashboard_data.json
+          elif [ -f .prev_macro_dashboard_data.json ]; then
+            cp .prev_macro_dashboard_data.json /tmp/gh_pages_site/macro_dashboard_data.json
           fi
-          if [ -f session_alert_latest.json ]; then
+          if [ "${PIPELINE_MODE:-session}" = "weekly" ] && [ -f .prev_session_alert_latest.json ]; then
+            cp .prev_session_alert_latest.json /tmp/gh_pages_site/session_alert_latest.json
+          elif [ -f session_alert_latest.json ]; then
             cp session_alert_latest.json /tmp/gh_pages_site/session_alert_latest.json
           fi
           touch /tmp/gh_pages_site/.nojekyll
@@ -188,4 +220,3 @@ jobs:
             macro_dashboard_data.json
           if-no-files-found: ignore
           retention-days: 7
-
