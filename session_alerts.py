@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import json
 import os
 import re
 import statistics
@@ -24,6 +25,7 @@ from typing import Any, Callable, Optional
 from zoneinfo import ZoneInfo
 
 import fetch_macro
+import fundamental_g8
 import smc_strategy
 
 TZ_UTC = timezone.utc
@@ -533,40 +535,168 @@ def _fmt_num(val: Any) -> str:
     return str(val)
 
 
+def parse_custom_price_alerts(raw_json: Optional[str] = None) -> list[dict[str, Any]]:
+    """Lee alertas predictivas MAYOR A / MENOR A desde PRICE_ALERTS_JSON sin fallar ante formato inválido."""
+    src = (raw_json if raw_json is not None else os.getenv("PRICE_ALERTS_JSON", "")).strip()
+    if not src:
+        return []
+    try:
+        parsed = json.loads(src)
+    except Exception:
+        return []
+    if not isinstance(parsed, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for item in parsed:
+        if isinstance(item, dict) and item.get("symbol") and item.get("condition"):
+            out.append(item)
+    return out
+
+
+def sync_telegram_bot_commands(bot_token: str, session: Any = None) -> bool:
+    """Registra el menú de comandos en Telegram Bot API (no bloqueante si falla)."""
+    token = (bot_token or "").strip()
+    if not token:
+        return False
+    if session is not None:
+        client = session
+    else:
+        import requests as requests_mod  # type: ignore
+
+        client = requests_mod
+
+    commands = [
+        {"command": "start", "description": "Activar bot TRIDENTE x IDEKFX"},
+        {"command": "reporte", "description": "Último reporte SMC + Albercas"},
+        {"command": "macro", "description": "Sesgo semanal G8 + FRED + COT"},
+        {"command": "ayuda", "description": "Guía rápida de modelos y perfiles"},
+    ]
+    try:
+        resp = client.post(
+            f"https://api.telegram.org/bot{token}/setMyCommands",
+            json={"commands": commands},
+            timeout=10,
+        )
+        return getattr(resp, "status_code", 200) < 400
+    except Exception:
+        return False
+
+
 def format_telegram_messages(report: dict[str, Any], max_chars: int = 4000) -> list[str]:
-    """Formatea el reporte cuantitativo en mensajes HTML seguros para Telegram (<=4000 chars)."""
+    """Formatea el reporte integrado TRIDENTE x IDEKFX en bloques HTML seguros (<=4000 chars)."""
+    e = lambda v: html.escape(str(v))
     ctx = report.get("session_context") or {}
     macro = report.get("macro_context") or {}
+    g8_report = report.get("g8_report") or {}
     analyses = report.get("assets") or []
     warnings = report.get("warnings") or []
+    mode = str(report.get("mode") or "session").lower()
 
-    e = lambda v: html.escape(str(v))
+    if mode == "weekly" and g8_report:
+        return fundamental_g8.format_weekly_fundamental_telegram(
+            g8_report=g8_report,
+            macro_context=macro,
+            cot_map=report.get("cot_map"),
+            session_context=ctx,
+            max_chars=max_chars,
+        )
 
-    header_lines = [
-        f"<b>MACRO TERMINAL FX | SESIÓN {e(ctx.get('session', 'AUTO'))}</b>",
+    risk_profile = e(report.get("risk_profile") or "Moderado")
+    z_val = macro.get("real_yield_z")
+    ry_note = "Neutral"
+    if isinstance(z_val, (int, float)):
+        if z_val <= -0.75:
+            ry_note = "Cayendo (viento a favor XAU/TECH)"
+        elif z_val >= 0.75:
+            ry_note = "Subiendo (presión bajista XAU/TECH)"
+
+    header_parts = [
+        f"🔱 <b>TRIDENTE × IDEKFX | SESIÓN {e(ctx.get('session', 'AUTO'))}</b>",
         f"<i>{e(ctx.get('session_label', ''))}</i>",
         (
-            f"Hora: <code>{e(ctx.get('ny_time', ''))}</code> | "
-            f"Londres: <code>{e(ctx.get('london_time', ''))}</code> | "
-            f"VE: <code>{e(ctx.get('caracas_time', ''))}</code>"
+            f"🕒 NY: <code>{e(ctx.get('ny_time', ''))}</code> | "
+            f"LON: <code>{e(ctx.get('london_time', ''))}</code> | "
+            f"VE: <code>{e(ctx.get('caracas_time', ''))}</code>\n"
+            f"🛡️ Perfil de Riesgo: <code>{risk_profile}</code>"
         ),
         (
-            f"<b>Macro FRED</b> ({e(macro.get('fred_mode', 'N/D'))}): "
+            f"🏦 <b>Macro FRED</b> (<i>{e(macro.get('fred_mode', 'N/D'))}</i>): "
             f"DFII10=<code>{e(_fmt_num(macro.get('real_yield_10y')))}%</code> "
-            f"(Z=<code>{e(_fmt_num(macro.get('real_yield_z')))}</code>) | "
+            f"(Z=<code>{e(_fmt_num(z_val))}</code> · {e(ry_note)}) | "
             f"T10YIE=<code>{e(_fmt_num(macro.get('breakeven_10y')))}%</code>"
         ),
     ]
 
-    asset_blocks: list[str] = []
+    # Semáforo Fundamental G8 (IDEKFX) + Radar de Noticias de Alto Impacto 24h
+    g8_currencies = g8_report.get("currencies") or {}
+    if g8_currencies:
+        row_1 = []
+        row_2 = []
+        for idx_c, cur in enumerate(fundamental_g8.G8_CURRENCIES):
+            cdata = g8_currencies.get(cur) or {}
+            cbias = cdata.get("bias", "NEUTRO")
+            cscore = int(cdata.get("net_score", 0))
+            dot = "🟢" if cbias == "ALCISTA" else ("🔴" if cbias == "BAJISTA" else "⚪")
+            pill = f"{dot}<b>{e(cur)}</b><code>{cscore:+d}</code>"
+            if idx_c < 4:
+                row_1.append(pill)
+            else:
+                row_2.append(pill)
+        g8_lines = [
+            "🌍 <b>Semáforo Fundamental G8 (IDEKFX):</b>",
+            " · ".join(row_1) + "\n" + " · ".join(row_2),
+        ]
+        upcoming_high = g8_report.get("upcoming_high_impact") or []
+        if upcoming_high:
+            g8_lines.append("🚨 <b>Próximas Noticias Alto Impacto (24h):</b>")
+            for ev in upcoming_high[:4]:
+                imminent = " ⚠️INMINENTE" if float(ev.get("hours_away", 99.0)) <= 2.0 else ""
+                g8_lines.append(
+                    f"  🔥 <b>{e(ev['country'])}</b> {e(ev['title'])} "
+                    f"<code>{e(ev['caracas_time'])}</code> (+{e(ev['hours_away'])}h){e(imminent)}"
+                )
+        else:
+            g8_lines.append("✅ <i>Ventana limpia: sin noticias HIGH próximas en 24h.</i>")
+        header_parts.append("<blockquote>" + "\n".join(g8_lines) + "</blockquote>")
+
+    # Tablero rápido de veredictos por activo
+    if analyses:
+        quick_lines = ["📋 <b>Tablero Ejecutivo:</b>"]
+        for item in analyses:
+            sym_q = e(item.get("symbol", ""))
+            pr_q = e(_fmt_num(item.get("price")))
+            chg_v = item.get("change_pct")
+            chg_txt = f"{chg_v:+.2f}%" if isinstance(chg_v, (int, float)) else "--"
+            verd = str(item.get("verdict", "ESPERAR"))
+            v_icon = "🟢" if verd.startswith("COMPRA") else ("🔴" if verd.startswith("VENTA") else "⏳")
+            conf = item.get("confluence") or {}
+            conf_str = f"{conf.get('score', 0)}/100 {conf.get('stars', '')}".strip()
+            quick_lines.append(
+                f"{v_icon} <b>{sym_q}</b> <code>{pr_q}</code> (<code>{e(chg_txt)}</code>) → "
+                f"<code>{e(verd)}</code> | Conf: <code>{e(conf_str)}</code>"
+            )
+        header_parts.append("\n".join(quick_lines))
+
+    sections: list[str] = ["\n\n".join(header_parts)]
+
+    # Tarjetas detalladas por activo
     for item in analyses:
         sym = e(item.get("symbol", ""))
         src = e(item.get("data_source", "N/D"))
         price = e(_fmt_num(item.get("price")))
-        verdict = e(item.get("verdict", "ESPERAR"))
+        chg_v = item.get("change_pct")
+        chg_txt = f"{chg_v:+.2f}%" if isinstance(chg_v, (int, float)) else "--"
+        verdict = str(item.get("verdict", "ESPERAR"))
+        v_badge = "🟢" if verdict.startswith("COMPRA") else ("🔴" if verdict.startswith("VENTA") else "⏳")
         risk = e(_fmt_num(item.get("risk_pct")))
+        prof_lbl = e(item.get("risk_profile") or "Moderado")
         trend_mode = e(item.get("trend_mode", "NEUTRO"))
 
+        conf = item.get("confluence") or {}
+        conf_score = conf.get("score")
+        conf_stars = conf.get("stars", "")
+        rsi_info = item.get("rsi_h4") or {}
+        fund_info = item.get("fundamental") or {}
         fase_0 = item.get("fase_0") or {}
         macro_cot = item.get("macro_cot") or {}
         htf = item.get("htf_structure") or {}
@@ -578,6 +708,7 @@ def format_telegram_messages(report: dict[str, Any], max_chars: int = 4000) -> l
         ltf = item.get("ltf") or {}
         tridente = item.get("tridente_h4") or {}
         node_flt = item.get("liquidity_node_filter") or {}
+        p_alerts = item.get("price_alerts") or {}
         plan = item.get("trade_plan")
 
         last_bos = daily_st.get("last_bos") or h4_st.get("last_bos")
@@ -601,88 +732,91 @@ def format_telegram_messages(report: dict[str, Any], max_chars: int = 4000) -> l
         inf = ltf.get("inf")
         inf_txt = f"{inf['type']} [{inf['low']} - {inf['high']}]" if inf else "Sin INF activa"
 
-        lines = [
-            f"<b>━━━ {sym} ({src}) | Precio: <code>{price}</code> ━━━</b>",
-            f"• <b>Veredicto:</b> <code>{verdict}</code> | <b>Riesgo:</b> <code>{risk}%</code> | {trend_mode}",
-            (
-                f"• <b>Fase 0 (H4):</b> <code>{e(fase_0.get('fase', 'Indefinido'))}</code> "
-                f"(ATR Rel=<code>{e(_fmt_num(fase_0.get('atr_relativo')))}</code>, "
-                f"Slope=<code>{e(_fmt_num(fase_0.get('ema200_slope')))}%</code>)"
-            ),
-            (
-                f"• <b>Macro/COT:</b> DFII10=<code>{e(macro_cot.get('macro_bias', 'NEUTRO'))}</code> | "
-                f"COT 52s=<code>{e(_fmt_num(macro_cot.get('cot_pctl_52w')))}%</code> "
-                f"({e(macro_cot.get('cot_regime', 'N/D'))})"
-            ),
-            (
-                f"• <b>HTF &amp; Rango:</b> Bias <code>{e(htf.get('bias', 'NEUTRO'))}</code> | "
-                f"{e(bos_txt)} | Zona TR: <code>{e(tr.get('zone', 'EQUILIBRIUM'))}</code> "
-                f"(<code>{e(_fmt_num(tr.get('position_pct')))}%</code>)"
-            ),
-            (
-                f"• <b>Albercas:</b> PWH=<code>{e(_fmt_num(pools.get('pwh')))}</code> PWL=<code>{e(_fmt_num(pools.get('pwl')))}</code> | "
-                f"PDH=<code>{e(_fmt_num(pools.get('pdh')))}</code> PDL=<code>{e(_fmt_num(pools.get('pdl')))}</code> | "
-                f"ARL=<code>{e(_fmt_num(pools.get('arl_l')))}..{e(_fmt_num(pools.get('arl_h')))}</code>"
-            ),
-            (
-                f"• <b>Barridos/Nodos:</b> {e(sweep_txt)} | "
-                f"Nodo cercano: <code>{e(_fmt_num(node_flt.get('nearest_pool')))}</code> "
-                f"({'EN ZONA' if node_flt.get('near_pool') else 'FUERA'})"
-            ),
-            f"• <b>Tridente H4:</b> <code>{e(tridente.get('signal', 'NINGUNO'))}</code> | <b>INF:</b> {e(inf_txt)}",
-            f"• <b>POI &amp; LTF:</b> {e(poi_txt)} — <i>{e(ltf.get('reason', ''))}</i>",
-        ]
+        res_pool = p_alerts.get("next_resistance_pool")
+        sup_pool = p_alerts.get("next_support_pool")
+        res_txt = f"{res_pool['name']} {res_pool['level']} (+{res_pool['dist_pct']}%)" if res_pool else "N/D"
+        sup_txt = f"{sup_pool['name']} {sup_pool['level']} (-{sup_pool['dist_pct']}%)" if sup_pool else "N/D"
 
+        card_lines = [
+            f"<b>━━ 🔱 {sym} · <code>{price}</code> (<code>{e(chg_txt)}</code>) · [{src}] ━━</b>",
+            f"{v_badge} <b>Veredicto:</b> <code>{e(verdict)}</code> | <b>Riesgo ({prof_lbl}):</b> <code>{risk}%</code>",
+        ]
+        if conf_score is not None:
+            card_lines.append(
+                f"⭐ <b>Confluencia:</b> <code>{e(conf_score)}/100</code> {e(conf_stars)} | <i>{trend_mode}</i>"
+            )
+        else:
+            card_lines.append(f"• <b>Régimen Operativo:</b> <i>{trend_mode}</i>")
+
+        card_lines.extend(
+            [
+                (
+                    f"🌐 <b>Macro/G8/COT:</b> FRED=<code>{e(macro_cot.get('macro_bias', 'NEUTRO'))}</code> | "
+                    f"G8=<code>{e(fund_info.get('driver', 'N/D'))}</code> | "
+                    f"COT 52s=<code>{e(_fmt_num(macro_cot.get('cot_pctl_52w')))}%</code> "
+                    f"({e(macro_cot.get('cot_regime', 'N/D'))})"
+                ),
+                (
+                    f"📐 <b>Fase 0 &amp; Momentum:</b> <code>{e(fase_0.get('fase', 'Indefinido'))}</code> "
+                    f"(ATR Rel=<code>{e(_fmt_num(fase_0.get('atr_relativo')))}</code>, "
+                    f"Slope=<code>{e(_fmt_num(fase_0.get('ema200_slope')))}%</code>) | "
+                    f"RSI-14 H4=<code>{e(_fmt_num(rsi_info.get('value')))}</code> ({e(rsi_info.get('state', 'N/D'))})"
+                ),
+                (
+                    f"🏛️ <b>HTF &amp; Rango TR:</b> Bias <code>{e(htf.get('bias', 'NEUTRO'))}</code> | "
+                    f"{e(bos_txt)} | Zona: <code>{e(tr.get('zone', 'EQUILIBRIUM'))}</code> "
+                    f"(<code>{e(_fmt_num(tr.get('position_pct')))}%</code>)"
+                ),
+                (
+                    f"💧 <b>Albercas:</b> PW <code>{e(_fmt_num(pools.get('pwl')))}..{e(_fmt_num(pools.get('pwh')))}</code> | "
+                    f"PD <code>{e(_fmt_num(pools.get('pdl')))}..{e(_fmt_num(pools.get('pdh')))}</code> | "
+                    f"ARL <code>{e(_fmt_num(pools.get('arl_l')))}..{e(_fmt_num(pools.get('arl_h')))}</code>"
+                ),
+                (
+                    f"⚡ <b>Barridos &amp; Tridente:</b> {e(sweep_txt)} | "
+                    f"Nodo: <code>{e(_fmt_num(node_flt.get('nearest_pool')))}</code> "
+                    f"({'EN ZONA' if node_flt.get('near_pool') else 'FUERA'}) | "
+                    f"Tridente H4: <code>{e(tridente.get('signal', 'NINGUNO'))}</code>"
+                ),
+                f"📍 <b>Radar Liquidez:</b> Arriba <code>{e(res_txt)}</code> | Abajo <code>{e(sup_txt)}</code>",
+                f"🔎 <b>POI &amp; LTF:</b> {e(inf_txt)} | {e(poi_txt)} — <i>{e(ltf.get('reason', ''))}</i>",
+            ]
+        )
+
+        for trig in p_alerts.get("triggered") or []:
+            card_lines.append(
+                f"🔔 <b>ALERTA PRECIO DISPARADA:</b> {e(trig['symbol'])} {e(trig['condition'])} "
+                f"<code>{e(trig['threshold'])}</code> (Actual: <code>{e(trig['current_price'])}</code>)"
+            )
+
+        if fund_info.get("imminent_risk_2h"):
+            card_lines.append("⚠️ <b>ALERTA NOTICIA INMINENTE (&lt;2h):</b> Extremar gestión de riesgo por evento HIGH.")
         if sweeps.get("htf_hierarchy_warning"):
-            lines.append(f"⚠️ <b>{e(sweeps['htf_hierarchy_warning'])}</b>")
+            card_lines.append(f"⚠️ <b>{e(sweeps['htf_hierarchy_warning'])}</b>")
         if item.get("zone_warning"):
-            lines.append(f"⚠️ <i>{e(item['zone_warning'])}</i>")
+            card_lines.append(f"⚠️ <i>{e(item['zone_warning'])}</i>")
 
         if plan:
-            lines.append(
-                f"🎯 <b>Plan ({e(item.get('entry_model'))}):</b> Entry=<code>{e(plan['entry'])}</code> "
-                f"(50%=<code>{e(_fmt_num(plan.get('entry_eq_50')))}</code>) | SL=<code>{e(plan['stop_loss'])}</code>\n"
-                f"   TP1(IRL/BE)=<code>{e(plan['tp1_irl_be'])}</code> | "
-                f"TP2(Daily)=<code>{e(plan['tp2_daily'])}</code> (<code>{e(plan['rr_tp2'])}R</code>) | "
-                f"TP3(Weekly)=<code>{e(plan['tp3_weekly_erl'])}</code>\n"
-                f"   <i>{e(plan['management'])}</i>"
+            plan_block = (
+                f"<blockquote>🎯 <b>PLAN OPERATIVO ({e(item.get('entry_model'))})</b>\n"
+                f"Entrada: <code>{e(plan['entry'])}</code> (50% OB: <code>{e(_fmt_num(plan.get('entry_eq_50')))}</code>) | "
+                f"SL: <code>{e(plan['stop_loss'])}</code>\n"
+                f"TP1(IRL/BE): <code>{e(plan['tp1_irl_be'])}</code> | "
+                f"TP2(Daily): <code>{e(plan['tp2_daily'])}</code> (<code>{e(plan['rr_tp2'])}R</code>) | "
+                f"TP3(Weekly): <code>{e(plan['tp3_weekly_erl'])}</code>\n"
+                f"<i>{e(plan['management'])}</i></blockquote>"
             )
-        asset_blocks.append("\n".join(lines))
+            card_lines.append(plan_block)
 
-    footer_block = ""
+        sections.append("\n".join(card_lines))
+
     if warnings:
-        warn_lines = ["<b>Notas Técnicas / Fallbacks:</b>"] + [f"- {e(w)}" for w in warnings[:6]]
-        footer_block = "\n".join(warn_lines)
+        warn_lines = ["⚙️ <b>Notas Técnicas / Fallbacks:</b>"] + [f"- {e(w)}" for w in warnings[:6]]
+        sections.append("\n".join(warn_lines))
 
-    sections = ["\n".join(header_lines)] + asset_blocks + ([footer_block] if footer_block else [])
+    sections.append("🔱 <i>TRIDENTE × IDEKFX · Bot Cuantitativo Unificado</i>")
+    return fundamental_g8._pack_html_sections(sections, max_chars=max_chars)
 
-    chunks: list[str] = []
-    current = ""
-    for sec in sections:
-        candidate = f"{current}\n\n{sec}".strip() if current else sec
-        if len(candidate) <= max_chars:
-            current = candidate
-            continue
-        if current:
-            chunks.append(current)
-            current = ""
-        if len(sec) <= max_chars:
-            current = sec
-        else:
-            part = ""
-            for line in sec.splitlines():
-                next_part = f"{part}\n{line}" if part else line
-                if len(next_part) <= max_chars:
-                    part = next_part
-                else:
-                    if part:
-                        chunks.append(part)
-                    part = line[:max_chars]
-            current = part
-    if current:
-        chunks.append(current)
-
-    return chunks or ["<b>MACRO TERMINAL FX</b>: Sin contenido para mostrar."]
 
 
 def _discover_telegram_chat_id(bot_token: str, client: Any) -> str:
@@ -809,13 +943,22 @@ def run_session_pipeline(
     now_utc: Optional[datetime] = None,
     http_session: Any = None,
     td_client: Optional[TwelveDataClient] = None,
+    mode: str = "session",
+    risk_profile: Optional[str] = None,
+    custom_alerts: Optional[list[dict[str, Any]]] = None,
+    sync_commands: bool = False,
 ) -> dict[str, Any]:
-    """Ejecuta el flujo completo de sesión y notifica exclusivamente a Telegram."""
-    if enforce_window:
+    """Ejecuta el flujo unificado TRIDENTE x IDEKFX y notifica exclusivamente a Telegram."""
+    mode_norm = (mode or "session").strip().lower()
+    if mode_norm not in {"session", "weekly"}:
+        mode_norm = "session"
+
+    if enforce_window and mode_norm == "session":
         active_now, detected_session, ctx = should_run_in_schedule_window(now_utc=now_utc)
         if not active_now:
             skipped_payload = {
                 "status": "SKIPPED_OUTSIDE_WINDOW",
+                "mode": mode_norm,
                 "session_context": ctx,
                 "reason": "Ejecución cron fuera de la ventana exacta DST de apertura (Asia/Londres/NY).",
             }
@@ -831,6 +974,10 @@ def run_session_pipeline(
         for sym in (watchlist or ["XAUUSD", "USTECH100"])
         if sym.strip()
     ]
+    resolved_profile = smc_strategy.normalize_risk_profile(
+        risk_profile if risk_profile is not None else os.getenv("RISK_PROFILE", "Moderado")
+    )
+    resolved_alerts = custom_alerts if custom_alerts is not None else parse_custom_price_alerts()
 
     fred_key = get_secret_from_env("FRED_API_KEY")
     twelve_key = get_secret_from_env("TWELVE_DATA_API_KEY")
@@ -840,12 +987,8 @@ def run_session_pipeline(
     warnings: list[str] = []
     if not fred_key:
         warnings.append("FRED_API_KEY no configurada; DFII10/T10YIE descargado vía CSV público.")
-    if not twelve_key and td_client is None:
+    if mode_norm == "session" and not twelve_key and td_client is None:
         warnings.append("TWELVE_DATA_API_KEY no configurada; precios obtenidos vía Yahoo Finance.")
-
-    client_td = td_client or (
-        TwelveDataClient(api_key=twelve_key, session=http_session) if twelve_key else None
-    )
 
     macro_ctx, cot_map = fetch_macro_and_cot_context(
         watchlist=active_watchlist,
@@ -854,26 +997,46 @@ def run_session_pipeline(
         session=http_session,
     )
 
+    upcoming_h = 72 if mode_norm == "weekly" else 24
+    g8_report, g8_warnings = fundamental_g8.fetch_g8_fundamental_report(
+        session=http_session,
+        now_utc=now_utc,
+        upcoming_hours=upcoming_h,
+    )
+    warnings.extend(g8_warnings)
+
     analyses: list[dict[str, Any]] = []
-    for asset_key in active_watchlist:
-        mkt_frames = fetch_asset_multi_tf(asset_key=asset_key, td_client=client_td, warnings=warnings)
-        evaluation = smc_strategy.evaluate_asset_strategy(
-            symbol=asset_key,
-            df_daily=mkt_frames["daily"],
-            df_h4=mkt_frames["h4"],
-            df_m15=mkt_frames["m15"],
-            df_m5=mkt_frames["m5"],
-            macro_context=macro_ctx,
-            cot_summary=cot_map.get(asset_key),
+    if mode_norm == "session":
+        client_td = td_client or (
+            TwelveDataClient(api_key=twelve_key, session=http_session) if twelve_key else None
         )
-        evaluation["data_source"] = mkt_frames["source"]
-        analyses.append(evaluation)
+        for asset_key in active_watchlist:
+            mkt_frames = fetch_asset_multi_tf(asset_key=asset_key, td_client=client_td, warnings=warnings)
+            fund_asset = fundamental_g8.get_asset_fundamental_bias(asset_key, g8_report)
+            evaluation = smc_strategy.evaluate_asset_strategy(
+                symbol=asset_key,
+                df_daily=mkt_frames["daily"],
+                df_h4=mkt_frames["h4"],
+                df_m15=mkt_frames["m15"],
+                df_m5=mkt_frames["m5"],
+                macro_context=macro_ctx,
+                cot_summary=cot_map.get(asset_key),
+                fundamental_context=fund_asset,
+                risk_profile=resolved_profile,
+                custom_alerts=resolved_alerts,
+            )
+            evaluation["data_source"] = mkt_frames["source"]
+            analyses.append(evaluation)
 
     report: dict[str, Any] = {
         "status": "OK",
+        "mode": mode_norm,
+        "risk_profile": resolved_profile,
         "generated_at": datetime.now(TZ_UTC).isoformat(),
         "session_context": ctx,
         "macro_context": macro_ctx,
+        "cot_map": cot_map,
+        "g8_report": g8_report,
         "watchlist": active_watchlist,
         "assets": analyses,
         "warnings": warnings,
@@ -890,6 +1053,8 @@ def run_session_pipeline(
         }
         report["telegram_messages_preview"] = messages
     else:
+        if sync_commands and tg_token:
+            sync_telegram_bot_commands(tg_token, session=http_session)
         delivery = send_telegram_messages(
             messages=messages,
             bot_token=tg_token,
@@ -911,7 +1076,13 @@ def run_session_pipeline(
 
 def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Análisis cuantitativo SMC + Albercas por sesión (Asia/Londres/NY) con alertas a Telegram."
+        description="Bot unificado TRIDENTE x IDEKFX (SMC + Albercas + G8 + FRED + COT) para Telegram."
+    )
+    parser.add_argument(
+        "--mode",
+        default="session",
+        choices=["session", "weekly"],
+        help="Modo de reporte: 'session' (Asia/Londres/NY completo) o 'weekly' (Outlook G8 semanal).",
     )
     parser.add_argument(
         "--session",
@@ -925,6 +1096,12 @@ def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         help="Lista de activos separada por coma (ej. 'XAUUSD,USTECH100,EURUSD,USDJPY').",
     )
     parser.add_argument(
+        "--risk-profile",
+        default="Moderado",
+        choices=["Conservador", "Moderado", "Agresivo", "conservador", "moderado", "agresivo"],
+        help="Perfil de riesgo estilo Tridente.",
+    )
+    parser.add_argument(
         "--enforce-window",
         action="store_true",
         help="Omite ejecución si el horario actual UTC no coincide con la ventana exacta DST de apertura.",
@@ -933,6 +1110,11 @@ def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         "--dry-run",
         action="store_true",
         help="Genera reporte y mensajes sin enviar a Telegram.",
+    )
+    parser.add_argument(
+        "--sync-bot-commands",
+        action="store_true",
+        help="Registra comandos (/start, /reporte, /macro, /ayuda) en el menú de Telegram.",
     )
     parser.add_argument(
         "--output",
@@ -951,10 +1133,16 @@ def main(argv: Optional[list[str]] = None) -> int:
         enforce_window=args.enforce_window,
         dry_run=args.dry_run,
         output_path=args.output,
+        mode=args.mode,
+        risk_profile=args.risk_profile,
+        sync_commands=args.sync_bot_commands,
     )
     status = result.get("status")
     session_id = (result.get("session_context") or {}).get("session")
-    print(f"[session_alerts] status={status} session={session_id} chunks={result.get('telegram_preview_chunks', 0)}")
+    print(
+        f"[session_alerts] status={status} mode={result.get('mode', args.mode)} "
+        f"session={session_id} chunks={result.get('telegram_preview_chunks', 0)}"
+    )
     if args.dry_run and result.get("telegram_messages_preview"):
         for idx, msg in enumerate(result["telegram_messages_preview"], start=1):
             print(f"--- TELEGRAM DRY-RUN CHUNK {idx} ({len(msg)} chars) ---")

@@ -11,6 +11,7 @@ REPO_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_DIR))
 
 import fetch_macro  # noqa: E402
+import fundamental_g8  # noqa: E402
 import session_alerts  # noqa: E402
 import smc_strategy  # noqa: E402
 
@@ -680,13 +681,44 @@ class TestSessionAlertsPipeline(unittest.TestCase):
         m5 = _make_ohlcv_bars(datetime(2026, 3, 1, tzinfo=timezone.utc), 60, 5, _linspace(2640.0, 2660.0, 60), spread=1.5)
         m15 = session_alerts.resample_ohlcv(m5, "15min")
 
+        fixed_now = datetime(2026, 3, 10, 12, 30, tzinfo=timezone.utc)
+        g8_mock_events = [
+            {
+                "country": "USD",
+                "title": "Non-Farm Payrolls",
+                "impact": "HIGH",
+                "date": "2026-03-06T13:30:00+00:00",
+                "actual": "140K",
+                "forecast": "190K",
+                "previous": "200K",
+            },
+            {
+                "country": "USD",
+                "title": "CPI m/m",
+                "impact": "HIGH",
+                "date": "2026-03-10T13:30:00+00:00",
+                "actual": "",
+                "forecast": "0.3%",
+                "previous": "0.3%",
+            },
+        ]
+
         posted = []
+        commands_synced = []
+
+        def get_handler(url, params):
+            if "faireconomy.media" in url:
+                return _DummyResponse(200, json_data=g8_mock_events)
+            return _DummyResponse(404)
 
         def post_handler(url, payload):
+            if "setMyCommands" in url:
+                commands_synced.append(payload)
+                return _DummyResponse(200, json_data={"ok": True, "result": True})
             posted.append(payload)
             return _DummyResponse(200, json_data={"ok": True, "result": {"message_id": 99}})
 
-        sess = _DummyHttpSession(post_handler=post_handler)
+        sess = _DummyHttpSession(get_handler=get_handler, post_handler=post_handler)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             out_file = Path(tmpdir) / "session_alert_latest.json"
@@ -698,6 +730,9 @@ class TestSessionAlertsPipeline(unittest.TestCase):
                         "TWELVE_DATA_API_KEY": "td_demo",
                         "TELEGRAM_BOT_TOKEN": "111:tg_demo",
                         "TELEGRAM_CHAT_ID": "999888",
+                        "PRICE_ALERTS_JSON": json.dumps(
+                            [{"symbol": "XAUUSD", "condition": "MAYOR A", "price": 2650.0}]
+                        ),
                     },
                 ),
                 patch.object(
@@ -726,23 +761,59 @@ class TestSessionAlertsPipeline(unittest.TestCase):
                     enforce_window=False,
                     dry_run=False,
                     output_path=out_file,
+                    now_utc=fixed_now,
                     http_session=sess,
+                    mode="session",
+                    risk_profile="Agresivo",
+                    sync_commands=True,
                 )
                 self.assertEqual(report["status"], "OK")
+                self.assertEqual(report["mode"], "session")
+                self.assertEqual(report["risk_profile"], "Agresivo")
                 self.assertTrue(out_file.exists())
                 saved = json.loads(out_file.read_text(encoding="utf-8"))
                 self.assertEqual(saved["session_context"]["session"], "NY")
                 self.assertEqual(len(saved["assets"]), 2)
+                self.assertEqual(saved["assets"][0]["fundamental"]["bias"], "ALCISTA")
+                self.assertTrue(saved["assets"][0]["fundamental"]["imminent_risk_2h"])
+                self.assertEqual(len(saved["assets"][0]["price_alerts"]["triggered"]), 1)
                 self.assertTrue(saved["telegram_delivery"]["sent"])
                 self.assertGreaterEqual(len(posted), 1)
+                self.assertEqual(len(commands_synced), 1)
 
+                # Verifica etiquetas HTML balanceadas y <= 4000 chars en todos los chunks enviados
+                for msg_payload in posted:
+                    txt = msg_payload["text"]
+                    self.assertLessEqual(len(txt), 4000)
+                    for tag in ("b", "i", "code", "blockquote"):
+                        self.assertEqual(txt.count(f"<{tag}>"), txt.count(f"</{tag}>"))
+
+                # Test --mode weekly sin consumir fuentes OHLCV
                 posted.clear()
+                weekly = session_alerts.run_session_pipeline(
+                    session_name="ASIA",
+                    watchlist=["XAUUSD", "USTECH100"],
+                    enforce_window=False,
+                    dry_run=True,
+                    output_path=out_file,
+                    now_utc=fixed_now,
+                    http_session=sess,
+                    mode="weekly",
+                )
+                self.assertEqual(weekly["status"], "OK")
+                self.assertEqual(weekly["mode"], "weekly")
+                self.assertEqual(len(weekly["assets"]), 0)
+                self.assertTrue(weekly["telegram_delivery"]["dry_run"])
+                self.assertIn("TRIDENTE × IDEKFX", weekly["telegram_messages_preview"][0])
+
+                # Test dry_run en sesión
                 dry = session_alerts.run_session_pipeline(
                     session_name="LONDON",
                     watchlist=["XAUUSD"],
                     enforce_window=False,
                     dry_run=True,
                     output_path=out_file,
+                    now_utc=fixed_now,
                     http_session=sess,
                 )
                 self.assertTrue(dry["telegram_delivery"]["dry_run"])
@@ -766,11 +837,15 @@ class TestSessionAlertsPipeline(unittest.TestCase):
         self.assertTrue(wf_path.exists())
         text = wf_path.read_text(encoding="utf-8")
         for required in (
+            'cron: "0 22 * * 0"',
             'cron: "5 23 * * 0-4"',
             'cron: "5 0 * * 1-5"',
             'cron: "5 7,8 * * 1-5"',
             'cron: "30 12,13 * * 1-5"',
             "workflow_dispatch:",
+            "mode:",
+            "risk_profile:",
+            "PRICE_ALERTS_JSON:",
             "environment: FRED_API_KEY",
             "TELEGRAM_BOT_TOKEN:",
             "TELEGRAM_CHAT_ID:",
@@ -780,5 +855,143 @@ class TestSessionAlertsPipeline(unittest.TestCase):
             self.assertIn(required, text)
 
 
+class TestFundamentalG8AndTridenteEnhancements(unittest.TestCase):
+    def test_clean_and_parse_number_units_and_html(self):
+        self.assertEqual(fundamental_g8.clean_and_parse_number("<span>+210K</span>"), (210_000.0, "+210K"))
+        self.assertEqual(fundamental_g8.clean_and_parse_number("−1.5M"), (-1_500_000.0, "−1.5M"))
+        self.assertEqual(fundamental_g8.clean_and_parse_number("2.4B"), (2_400_000_000.0, "2.4B"))
+        self.assertEqual(fundamental_g8.clean_and_parse_number("1.2T"), (1_200_000_000_000.0, "1.2T"))
+        self.assertEqual(fundamental_g8.clean_and_parse_number(None), (None, "---"))
+
+    def test_evaluate_g8_events_inverse_upcoming_and_asset_mapping(self):
+        now = datetime(2026, 3, 10, 12, 0, tzinfo=timezone.utc)
+        raw_events = [
+            # Inverso: Claims menor a Forecast => ALCISTA para USD
+            {
+                "country": "USD",
+                "title": "Unemployment Claims",
+                "impact": "HIGH",
+                "date": "2026-03-09T12:30:00+00:00",
+                "actual": "205K",
+                "forecast": "220K",
+                "previous": "218K",
+            },
+            # Normal: CPI mayor a Forecast => ALCISTA para USD
+            {
+                "country": "USD",
+                "title": "Core CPI m/m",
+                "impact": "HIGH",
+                "date": "2026-03-10T10:00:00+00:00",
+                "actual": "0.4%",
+                "forecast": "0.3%",
+                "previous": "0.3%",
+            },
+            # EUR peor a forecast => BAJISTA para EUR
+            {
+                "country": "EUR",
+                "title": "German ZEW Economic Sentiment",
+                "impact": "MEDIUM",
+                "date": "2026-03-10T09:00:00+00:00",
+                "actual": "10.0",
+                "forecast": "15.0",
+                "previous": "14.0",
+            },
+            # Evento LOW ignorado
+            {
+                "country": "USD",
+                "title": "Minor Loan Auction",
+                "impact": "LOW",
+                "date": "2026-03-10T08:00:00+00:00",
+                "actual": "1.0%",
+                "forecast": "0.5%",
+            },
+            # Evento futuro HIGH dentro de 1.5h (inminente)
+            {
+                "country": "USD",
+                "title": "FOMC Rate Decision",
+                "impact": "HIGH",
+                "date": "2026-03-10T13:30:00+00:00",
+                "actual": "",
+                "forecast": "4.25%",
+                "previous": "4.50%",
+            },
+        ]
+        g8 = fundamental_g8.evaluate_g8_events(raw_events, now_utc=now, upcoming_hours=24)
+        self.assertEqual(g8["currencies"]["USD"]["bias"], "ALCISTA")
+        self.assertEqual(g8["currencies"]["USD"]["net_score"], 2)
+        self.assertEqual(g8["currencies"]["EUR"]["bias"], "BAJISTA")
+        self.assertEqual(g8["currencies"]["EUR"]["net_score"], -1)
+        self.assertEqual(g8["total_upcoming_high"], 1)
+
+        # Mapeo por activo
+        xau_fund = fundamental_g8.get_asset_fundamental_bias("XAUUSD", g8)
+        self.assertEqual(xau_fund["bias"], "BAJISTA")
+        self.assertTrue(xau_fund["imminent_risk_2h"])
+
+        dxy_fund = fundamental_g8.get_asset_fundamental_bias("DXY", g8)
+        self.assertEqual(dxy_fund["bias"], "ALCISTA")
+
+        eur_fund = fundamental_g8.get_asset_fundamental_bias("EURUSD", g8)
+        self.assertEqual(eur_fund["bias"], "BAJISTA")
+        self.assertEqual(eur_fund["score_diff"], -3)
+
+        chunks = fundamental_g8.format_weekly_fundamental_telegram(
+            g8_report=g8,
+            macro_context={"real_yield_10y": 2.01, "real_yield_z": 0.4, "breakeven_10y": 2.3},
+            cot_map={"XAUUSD": {"net": 180000, "percentile_52w": 72.0, "regime": "Alcista"}},
+            session_context={"caracas_time": "2026-03-10 08:00 VET"},
+        )
+        self.assertGreaterEqual(len(chunks), 1)
+        for ch in chunks:
+            self.assertLessEqual(len(ch), 4000)
+            for tag in ("b", "i", "code", "blockquote"):
+                self.assertEqual(ch.count(f"<{tag}>"), ch.count(f"</{tag}>"))
+
+    def test_rsi_risk_profiles_confluence_and_price_alerts(self):
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        up_bars = _make_ohlcv_bars(start, 30, 240, _linspace(100.0, 145.0, 30), spread=1.0)
+        rsi_up = smc_strategy.compute_rsi(up_bars, period=14)
+        self.assertIsNotNone(rsi_up["value"])
+        self.assertEqual(rsi_up["state"], "Sobrecompra")
+
+        dn_bars = _make_ohlcv_bars(start, 30, 240, _linspace(145.0, 100.0, 30), spread=1.0)
+        rsi_dn = smc_strategy.compute_rsi(dn_bars, period=14)
+        self.assertEqual(rsi_dn["state"], "Sobreventa")
+
+        pools = {"named_high_pools": {"pdh": 2700.0, "pwh": 2750.0}, "named_low_pools": {"pdl": 2620.0}}
+        alerts = smc_strategy.evaluate_price_alerts(
+            symbol="XAUUSD",
+            current_price=2660.0,
+            pools=pools,
+            custom_alerts=[
+                {"symbol": "XAUUSD", "condition": "MAYOR A", "price": 2650.0},
+                {"symbol": "XAUUSD", "condition": "MENOR A", "price": 2600.0},
+            ],
+        )
+        self.assertEqual(len(alerts["triggered"]), 1)
+        self.assertEqual(len(alerts["watching"]), 1)
+        self.assertEqual(alerts["next_resistance_pool"]["name"], "PDH")
+        self.assertEqual(alerts["next_support_pool"]["name"], "PDL")
+
+        self.assertEqual(smc_strategy.normalize_risk_profile("CONSERVADOR"), "Conservador")
+        self.assertEqual(smc_strategy.normalize_risk_profile("agresivo"), "Agresivo")
+
+        conf = smc_strategy.compute_confluence_score(
+            direction="COMPRA",
+            htf_bias="ALCISTA",
+            fase_0={"trend_bias": "ALCISTA"},
+            macro_cot={"macro_bias": "ALCISTA", "cot_bias": "ALCISTA"},
+            fundamental_ctx={"bias": "ALCISTA", "imminent_risk_2h": False},
+            sweeps={"dominant_sweep_direction": "ALCISTA", "htf_hierarchy_conflict": False},
+            near_pool=True,
+            tridente_h4={"signal": "TRIDENTE_ALCISTA"},
+            ltf={"model": "DCE"},
+            tr_zone="DISCOUNT",
+        )
+        self.assertEqual(conf["score"], 100)
+        self.assertEqual(conf["stars"], "★★★★★")
+
+
 if __name__ == "__main__":
     unittest.main()
+
