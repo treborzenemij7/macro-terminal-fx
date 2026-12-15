@@ -15,6 +15,7 @@ portabilidad y pruebas unitarias deterministas sin acoplamiento estricto a red.
 
 from __future__ import annotations
 
+import csv
 import io
 import json
 import math
@@ -562,19 +563,138 @@ def _import_live_dependencies():
     return deps["numpy"], deps["pandas"], deps["requests"], deps["yfinance"]
 
 
-def fetch_fred_series(series_id: str, start_date: str, session: Any = None):
-    """Descarga una serie CSV directa desde FRED sin API Key."""
-    _, pd, requests, _ = _import_live_dependencies()
-    client = session or requests
+def parse_fred_observations(observations: list[dict[str, Any]]) -> list[tuple[str, float]]:
+    """Convierte observaciones JSON de FRED filtrando valores '.' o inválidos."""
+    if not isinstance(observations, list):
+        return []
+    deduped: dict[str, float] = {}
+    for row in observations:
+        if not isinstance(row, dict):
+            continue
+        raw_date = str(row.get("date") or "").strip()[:10]
+        if len(raw_date) != 10:
+            continue
+        try:
+            datetime.strptime(raw_date, "%Y-%m-%d")
+        except ValueError:
+            continue
+        raw_val = row.get("value")
+        if raw_val is None:
+            continue
+        val_str = str(raw_val).strip()
+        if not val_str or val_str == ".":
+            continue
+        try:
+            num = float(val_str)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(num):
+            continue
+        deduped[raw_date] = num
+    return sorted(deduped.items(), key=lambda item: item[0])
+
+
+def parse_fred_csv(csv_text: str, start_date: str = "") -> list[tuple[str, float]]:
+    """Parsea CSV público fredgraph.csv en Python puro filtrando '.' o filas inválidas."""
+    if not csv_text:
+        return []
+    deduped: dict[str, float] = {}
+    reader = csv.reader(io.StringIO(csv_text))
+    for row in reader:
+        if len(row) < 2:
+            continue
+        raw_date = str(row[0] or "").strip()[:10]
+        if len(raw_date) != 10:
+            continue
+        try:
+            datetime.strptime(raw_date, "%Y-%m-%d")
+        except ValueError:
+            continue
+        if start_date and raw_date < start_date:
+            continue
+        raw_val = str(row[1] or "").strip()
+        if not raw_val or raw_val == ".":
+            continue
+        try:
+            num = float(raw_val)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(num):
+            continue
+        deduped[raw_date] = num
+    return sorted(deduped.items(), key=lambda item: item[0])
+
+
+def fetch_fred_points(
+    series_id: str,
+    start_date: str,
+    session: Any = None,
+    api_key: Optional[str] = None,
+) -> tuple[list[tuple[str, float]], str]:
+    """Obtiene observaciones FRED en Python puro vía API JSON oficial con fallback automático a CSV."""
+    if session is None:
+        import requests  # type: ignore
+
+        client = requests
+    else:
+        client = session
+
+    resolved_key = (
+        api_key
+        if api_key is not None
+        else (os.getenv("FRED_API_KEY") or os.getenv("FRED_KEY") or os.getenv("FRED_TOKEN") or "")
+    ).strip()
+
+    if resolved_key:
+        try:
+            api_url = "https://api.stlouisfed.org/fred/series/observations"
+            resp = client.get(
+                api_url,
+                params={
+                    "series_id": series_id,
+                    "api_key": resolved_key,
+                    "file_type": "json",
+                    "observation_start": start_date,
+                    "sort_order": "asc",
+                },
+                headers=DEFAULT_HEADERS,
+                timeout=15,
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+            observations = payload.get("observations") if isinstance(payload, dict) else []
+            parsed = parse_fred_observations(observations or [])
+            filtered = [pt for pt in parsed if not start_date or pt[0] >= start_date]
+            if filtered:
+                return filtered, "fred_api_json"
+        except Exception:
+            pass
+
     url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
     resp = client.get(url, headers=DEFAULT_HEADERS, timeout=15)
     resp.raise_for_status()
-    df = pd.read_csv(io.StringIO(resp.text), index_col=0, parse_dates=True)
-    if df.empty:
+    csv_points = parse_fred_csv(getattr(resp, "text", ""), start_date=start_date)
+    if not csv_points:
         raise ValueError(f"Serie FRED {series_id} sin datos.")
-    col = df.columns[0]
-    series = pd.to_numeric(df[col], errors="coerce")
-    series.index = pd.to_datetime(series.index).tz_localize(None).normalize()
+    return csv_points, "fred_csv"
+
+
+def fetch_fred_series(
+    series_id: str,
+    start_date: str,
+    session: Any = None,
+    api_key: Optional[str] = None,
+):
+    """Descarga una serie FRED vía API JSON oficial (si hay FRED_API_KEY) con fallback a CSV."""
+    _, pd, requests, _ = _import_live_dependencies()
+    points, _ = fetch_fred_points(
+        series_id=series_id,
+        start_date=start_date,
+        session=session or requests,
+        api_key=api_key,
+    )
+    idx = pd.to_datetime([dt for dt, _ in points]).tz_localize(None).normalize()
+    series = pd.Series([val for _, val in points], index=idx, dtype="float64")
     series = series[~series.index.duplicated(keep="last")].sort_index()
     series = series[series.index >= pd.Timestamp(start_date)].ffill()
     series.name = series_id
@@ -654,8 +774,12 @@ def fetch_cftc_asset(
     limit: int = 120,
 ) -> tuple[list[dict[str, Any]], str, Optional[str]]:
     """Consulta CFTC Socrata para un contrato específico con fallback automático a Legacy."""
-    _, _, requests, _ = _import_live_dependencies()
-    client = session or requests
+    if session is None:
+        import requests  # type: ignore
+
+        client = requests
+    else:
+        client = session
     datasets = [cfg["primary_dataset"], cfg.get("fallback_dataset", "6dca-aqww")]
     codes_to_try = [cfg["code"]]
     stripped_code = cfg["code"].lstrip("0")
