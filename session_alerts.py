@@ -658,25 +658,73 @@ def format_telegram_messages(report: dict[str, Any], max_chars: int = 4000) -> l
         ),
     ]
 
-    # Semáforo Fundamental G8 + Radar de Noticias de Alto Impacto 24h
+    # Semáforo Fundamental G8 + Correlaciones + Mejor Par + Radar de Noticias de Alto Impacto 24h
     g8_currencies = g8_report.get("currencies") or {}
     if g8_currencies:
+        fx_avail = bool(g8_report.get("fx_market_available"))
+        ranking = g8_report.get("ranking") or []
+        ordered_curs = [row.get("currency") for row in ranking if row.get("currency") in g8_currencies]
+        for cur in fundamental_g8.G8_CURRENCIES:
+            if cur not in ordered_curs:
+                ordered_curs.append(cur)
+
         row_1 = []
         row_2 = []
-        for idx_c, cur in enumerate(fundamental_g8.G8_CURRENCIES):
+        for idx_c, cur in enumerate(ordered_curs[:8]):
             cdata = g8_currencies.get(cur) or {}
             cbias = cdata.get("bias", "NEUTRO")
-            cscore = int(cdata.get("net_score", 0))
             dot = "🟢" if cbias == "ALCISTA" else ("🔴" if cbias == "BAJISTA" else "⚪")
-            pill = f"{dot}<b>{e(cur)}</b><code>{cscore:+d}</code>"
+            if fx_avail and "strength_1d_pct" in cdata:
+                s1d = float(cdata.get("strength_1d_pct", 0.0))
+                pwr = float(cdata.get("strength_power_pct", 50.0))
+                pill = f"{dot}<b>{e(cur)}</b> <code>{s1d:+.2f}%</code> ({pwr:.0f}%)"
+            else:
+                cscore = int(cdata.get("net_score", 0))
+                pill = f"{dot}<b>{e(cur)}</b><code>{cscore:+d}</code>"
             if idx_c < 4:
                 row_1.append(pill)
             else:
                 row_2.append(pill)
         g8_lines = [
             "🌍 <b>Semáforo Fundamental G8:</b>",
-            " · ".join(row_1) + "\n" + " · ".join(row_2),
+            " · ".join(row_1) + ("\n" + " · ".join(row_2) if row_2 else ""),
         ]
+
+        corrs = g8_report.get("correlations") or {}
+        if fx_avail and corrs:
+            neg_corrs = corrs.get("strongest_negative") or []
+            pos_corrs = corrs.get("strongest_positive") or []
+            win_d = corrs.get("window_days", 20)
+            corr_parts: list[str] = []
+            if neg_corrs:
+                inv_txt = ", ".join(f"{r['pair']} {float(r['corr_pct']):+.0f}%" for r in neg_corrs[:2])
+                corr_parts.append(f"Inv: <code>{e(inv_txt)}</code>")
+            if pos_corrs:
+                dir_txt = ", ".join(f"{r['pair']} {float(r['corr_pct']):+.0f}%" for r in pos_corrs[:2])
+                corr_parts.append(f"Dir: <code>{e(dir_txt)}</code>")
+            if corr_parts:
+                g8_lines.append(f"🔗 <b>Correlación Divisas G8 ({e(win_d)}d):</b> " + " | ".join(corr_parts))
+
+        pair_recs = g8_report.get("pair_recommendations") or {}
+        best_pair = pair_recs.get("best_pair")
+        if fx_avail and best_pair:
+            act = str(best_pair.get("action", "ESPERAR"))
+            a_icon = "🟢" if act == "COMPRA" else ("🔴" if act == "VENTA" else "⏳")
+            g8_lines.append(
+                f"🏆 <b>Mejor Par del Día:</b> {a_icon} <b>{e(best_pair['pair'])} → {e(act)}</b> "
+                f"(Conf: <code>{float(best_pair.get('confidence_pct', 0.0)):.0f}%</code> | "
+                f"Px: <code>{e(best_pair.get('price', 'N/D'))}</code> <code>{float(best_pair.get('change_1d_pct', 0.0)):+.2f}%</code> | "
+                f"Corr: <code>{float(best_pair.get('currency_corr_pct', 0.0)):+.0f}%</code>)"
+            )
+            g8_lines.append(f"  ↳ <i>{e(best_pair.get('rationale', ''))}</i>")
+            alt = pair_recs.get("best_sell") if act == "COMPRA" else pair_recs.get("best_buy")
+            if alt and alt.get("pair") != best_pair.get("pair"):
+                g8_lines.append(
+                    f"  • Alt. {e(alt['action'])}: <b>{e(alt['pair'])}</b> "
+                    f"(Conf <code>{float(alt.get('confidence_pct', 0.0)):.0f}%</code>, "
+                    f"Spread <code>{float(alt.get('strength_spread_1d_pct', 0.0)):+.2f}%</code>)"
+                )
+
         upcoming_high = g8_report.get("upcoming_high_impact") or []
         if upcoming_high:
             g8_lines.append("🚨 <b>Próximas Noticias Alto Impacto (24h):</b>")
@@ -1053,6 +1101,16 @@ def run_session_pipeline(
         upcoming_hours=upcoming_h,
     )
     warnings.extend(g8_warnings)
+
+    fx_closes, fx_warnings = fundamental_g8.fetch_g8_fx_market_closes(session=http_session)
+    if http_session is None and fx_warnings:
+        warnings.extend(fx_warnings)
+    if fx_closes:
+        g8_report = fundamental_g8.enrich_g8_report_with_market_strength(
+            g8_report=g8_report,
+            fx_closes_by_pair=fx_closes,
+            cot_map=cot_map,
+        )
 
     analyses: list[dict[str, Any]] = []
     if mode_norm == "session":

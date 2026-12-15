@@ -96,7 +96,7 @@ python session_alerts.py --mode weekly --watchlist XAUUSD,USTECH100 --dry-run
 
 El menú interactivo de Telegram responde 24/7 mediante el Cloudflare Worker `tridente-telegram-bot` (`cloudflare-worker/src/index.js`), sin depender de servidores locales:
 
-- **Comandos soportados:** `/start`, `/precios` (precios live y tasas US10Y/Real Yield), `/reporte` (`/londres`, `/ny`, `/asia`), `/macro` (G8 + FRED + COT 52s) y `/ayuda`, además de botones inline (`callback_query`).
+- **Comandos soportados:** `/start`, `/precios` (precios live y tasas US10Y/Real Yield), `/reporte` (`/londres`, `/ny`, `/asia`), `/macro` (Semáforo G8 con fuerza %, correlaciones 20d y Mejor Par del Día + FRED + COT 52s) y `/ayuda`, además de botones inline (`callback_query`).
 - **Auto-registro y seguridad:** verifica `POST /webhook` con `X-Telegram-Bot-Api-Secret-Token` (`timingSafeEqual`) y un cron (`*/10 * * * *`) ejecuta `setWebhook` + `setMyCommands` automáticamente en cuanto `TELEGRAM_BOT_TOKEN` está configurado en Cloudflare Settings (opcionalmente `GH_WORKFLOW_TOKEN` y `TELEGRAM_CHAT_ID` para despacho bajo demanda y lista blanca).
 
 ## Pruebas Locales

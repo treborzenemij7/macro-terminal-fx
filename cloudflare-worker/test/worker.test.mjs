@@ -71,10 +71,38 @@ const SAMPLE_SESSION_DATA = {
     fred_mode: "live",
   },
   g8_report: {
+    fx_market_available: true,
     currencies: {
-      USD: { bias: "ALCISTA", net_score: 4.5 },
-      EUR: { bias: "BAJISTA", net_score: -2.0 },
-      JPY: { bias: "NEUTRAL", net_score: 0.5 },
+      GBP: { bias: "ALCISTA", net_score: 1, strength_1d_pct: 0.62, strength_5d_pct: 1.45, strength_power_pct: 94.0 },
+      USD: { bias: "ALCISTA", net_score: 4.5, strength_1d_pct: 0.28, strength_5d_pct: 0.85, strength_power_pct: 72.0 },
+      EUR: { bias: "BAJISTA", net_score: -2.0, strength_1d_pct: -0.31, strength_5d_pct: -0.64, strength_power_pct: 25.0 },
+      JPY: { bias: "BAJISTA", net_score: 0, strength_1d_pct: -0.58, strength_5d_pct: -1.32, strength_power_pct: 5.0 },
+    },
+    ranking: [
+      { currency: "GBP", bias: "ALCISTA", net_score: 1, strength_1d_pct: 0.62, strength_5d_pct: 1.45, strength_power_pct: 94.0 },
+      { currency: "USD", bias: "ALCISTA", net_score: 4.5, strength_1d_pct: 0.28, strength_5d_pct: 0.85, strength_power_pct: 72.0 },
+      { currency: "EUR", bias: "BAJISTA", net_score: -2.0, strength_1d_pct: -0.31, strength_5d_pct: -0.64, strength_power_pct: 25.0 },
+      { currency: "JPY", bias: "BAJISTA", net_score: 0, strength_1d_pct: -0.58, strength_5d_pct: -1.32, strength_power_pct: 5.0 },
+    ],
+    correlations: {
+      window_days: 20,
+      strongest_negative: [{ pair: "GBP↔JPY", currencies: ["GBP", "JPY"], corr_pct: -84.5 }],
+      strongest_positive: [{ pair: "AUD↔NZD", currencies: ["AUD", "NZD"], corr_pct: 89.2 }],
+    },
+    pair_recommendations: {
+      best_pair: {
+        pair: "GBPJPY",
+        base: "GBP",
+        quote: "JPY",
+        action: "COMPRA",
+        confidence_pct: 86.4,
+        price: 196.425,
+        change_1d_pct: 1.2,
+        currency_corr_pct: -84.5,
+        rationale: "GBP +0.62% vs JPY -0.58% · Spread +1.20% · Corr 20d -85% · 5D alineado",
+      },
+      best_buy: { pair: "GBPJPY", action: "COMPRA", confidence_pct: 86.4 },
+      best_sell: { pair: "EURUSD", action: "VENTA", confidence_pct: 71.2 },
     },
     events: ["US CPI Core m/m", "FOMC Press Conference"],
   },
@@ -326,3 +354,24 @@ test("ensureTelegramWebhook registers webhook with secret_token and syncs comman
   assert.equal(setCmds.body.commands.length, BOT_COMMANDS.length);
   assert.ok(setCmds.body.commands.some((c) => c.command === "precios"));
 });
+
+test("formatMacroMessage and formatReporteMessage render G8 percentages, 20D correlations, and best pair", () => {
+  const env = makeBaseEnv();
+  const macroHtml = formatMacroMessage(SAMPLE_MACRO_DATA, SAMPLE_SESSION_DATA, env);
+  assert.ok(macroHtml.length <= 4000);
+  assert.equal(macroHtml.toUpperCase().includes("IDEKFX"), false);
+  assert.ok(macroHtml.includes("Semáforo Fundamental G8"));
+  assert.ok(macroHtml.includes("+0.62%"));
+  assert.ok(macroHtml.includes("Poder <code>94%</code>"));
+  assert.ok(macroHtml.includes("GBP↔JPY -85%"));
+  assert.ok(macroHtml.includes("AUD↔NZD 89%"));
+  assert.ok(macroHtml.includes("GBPJPY → COMPRA"));
+  assert.ok(macroHtml.includes("Alt. VENTA:"));
+
+  const reporteHtml = formatReporteMessage(SAMPLE_SESSION_DATA, "NY", env);
+  assert.ok(reporteHtml.length <= 4000);
+  assert.equal(reporteHtml.toUpperCase().includes("IDEKFX"), false);
+  assert.ok(reporteHtml.includes("Semáforo G8:"));
+  assert.ok(reporteHtml.includes("GBPJPY → COMPRA"));
+});
+

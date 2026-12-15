@@ -803,6 +803,154 @@
       color: var(--text-muted);
     }
 
+    /* G8 Fundamental Strength, 20D Correlations & Best Pair */
+    .g8-best-box {
+      border: 1px solid var(--glass-border-strong);
+      background: var(--glass-bg-soft);
+      border-radius: var(--radius-lg);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .g8-best-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .g8-best-title {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .g8-best-eyebrow {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent-gold);
+    }
+
+    .g8-best-pair {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .g8-best-rationale {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .g8-best-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      border-top: 1px solid var(--glass-border);
+      padding-top: 8px;
+    }
+
+    .g8-split {
+      display: grid;
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .g8-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .g8-card {
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg-soft);
+      border-radius: var(--radius-md);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: background-color 0.16s var(--ease-out), border-color 0.16s var(--ease-out);
+    }
+
+    .g8-card:hover {
+      background: var(--glass-bg-hover);
+      border-color: var(--glass-border-strong);
+    }
+
+    .g8-card-head,
+    .g8-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .g8-card-head strong {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .g8-card-foot {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+
+    .g8-meter {
+      width: 100%;
+      height: 5px;
+      border-radius: var(--radius-pill);
+      background: var(--glass-border);
+      overflow: hidden;
+    }
+
+    .g8-meter-fill {
+      height: 100%;
+      border-radius: var(--radius-pill);
+      transition: width 0.25s var(--ease-out);
+    }
+
+    .g8-meter-fill.is-bull { background: var(--accent-green); }
+    .g8-meter-fill.is-bear { background: var(--accent-red); }
+    .g8-meter-fill.is-neu { background: var(--text-muted); }
+
+    .g8-corr-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .g8-corr-group {
+      border-top: 1px solid var(--glass-border);
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .g8-corr-group:first-child {
+      border-top: none;
+      padding-top: 0;
+    }
+
+    @media (max-width: 1024px) {
+      .g8-split { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 640px) {
+      .g8-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
     /* Tab 2: CFTC COT Matrix & Detail Strip */
     .cot-matrix {
       display: grid;
@@ -1429,6 +1577,20 @@
               </div>
               <div id="marketsAlertsList"></div>
             </div>
+          </div>
+        </div>
+
+        <div class="glass-panel" id="g8Panel">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <h2 class="panel-title">Semáforo Fundamental G8 · Correlaciones &amp; Mejor Par del Día</h2>
+              <p class="panel-sub" id="g8Subtitle">Fuerza relativa 1D/5D, correlaciones Pearson 20d y recomendación de par FX</p>
+            </div>
+          </div>
+          <div id="g8BestPairBox"></div>
+          <div class="g8-split">
+            <div id="g8StrengthGrid" class="g8-grid"></div>
+            <div id="g8CorrelationsBox" class="g8-corr-col"></div>
           </div>
         </div>
       </section>
@@ -2313,9 +2475,10 @@
           const res = await fetch(`./session_alert_latest.json?t=${Date.now()}`, { cache: 'no-store' });
           if (res.ok) {
             const payload = await res.json();
-            if (payload && Array.isArray(payload.assets)) {
+            if (payload && (Array.isArray(payload.assets) || payload.g8_report)) {
               sessionAlertData = payload;
               renderSessionPulse();
+              renderG8Matrix();
             }
           }
         } catch {
@@ -2460,6 +2623,7 @@
 
         renderAutoAlerts();
         renderSessionPulse();
+        renderG8Matrix();
         renderWeeklyBiasRows();
         renderAllForSelectedAsset();
       }
@@ -2526,6 +2690,221 @@
 
         row.append(left, right);
         box.appendChild(row);
+      }
+
+      function renderG8Matrix() {
+        const sub = document.getElementById('g8Subtitle');
+        const bestBox = document.getElementById('g8BestPairBox');
+        const strengthGrid = document.getElementById('g8StrengthGrid');
+        const corrBox = document.getElementById('g8CorrelationsBox');
+        if (!bestBox || !strengthGrid || !corrBox) return;
+
+        bestBox.textContent = '';
+        strengthGrid.textContent = '';
+        corrBox.textContent = '';
+
+        const g8 = (sessionAlertData && sessionAlertData.g8_report) || null;
+        if (!g8 || !g8.currencies) {
+          if (sub) sub.textContent = 'Esperando snapshot G8 live (se actualiza con cada corrida de sesión en GitHub Actions).';
+          const empty = document.createElement('div');
+          empty.className = 'pulse-asset';
+          const strong = document.createElement('strong');
+          strong.textContent = 'Motor Semáforo Fundamental G8 listo';
+          const meta = document.createElement('span');
+          meta.textContent = 'Cuando se publique session_alert_latest.json verás fuerza %, correlaciones 20d y el mejor par del día aquí.';
+          empty.append(strong, meta);
+          bestBox.appendChild(empty);
+          return;
+        }
+
+        const fxAvail = Boolean(g8.fx_market_available);
+        const corrs = g8.correlations || {};
+        const pairRecs = g8.pair_recommendations || {};
+        const bestPair = pairRecs.best_pair || null;
+        const ranking = Array.isArray(g8.ranking) && g8.ranking.length
+          ? g8.ranking
+          : Object.entries(g8.currencies).map(([currency, info]) => ({ currency, ...(info || {}) }));
+
+        if (sub) {
+          sub.textContent = fxAvail
+            ? `Corte ${g8.fx_as_of || g8.generated_at || '--'} · ${g8.fx_source || 'Yahoo FX G8'} · Ventana Pearson ${corrs.window_days || 20}d · 28 cruces evaluados`
+            : `Corte ${g8.generated_at || '--'} · Scorecard calendario G8`;
+        }
+
+        // 1) Mejor Par del Día + Alternativa + Top 3
+        if (bestPair && bestPair.pair) {
+          const wrap = document.createElement('div');
+          wrap.className = 'g8-best-box';
+
+          const top = document.createElement('div');
+          top.className = 'g8-best-top';
+
+          const titleWrap = document.createElement('div');
+          titleWrap.className = 'g8-best-title';
+          const eyebrow = document.createElement('span');
+          eyebrow.className = 'g8-best-eyebrow';
+          eyebrow.textContent = 'Mejor Par del Día (COMPRA / VENTA)';
+          const pairName = document.createElement('strong');
+          pairName.className = 'g8-best-pair tabular';
+          pairName.textContent = `${bestPair.pair} · ${bestPair.price ?? '--'}`;
+          titleWrap.append(eyebrow, pairName);
+
+          const badges = document.createElement('div');
+          badges.className = 'pulse-metrics';
+          const act = String(bestPair.action || 'ESPERAR').toUpperCase();
+          const actPill = document.createElement('span');
+          actPill.className = `delta-pill ${act === 'COMPRA' ? 'pos-pill' : act === 'VENTA' ? 'neg-pill' : 'neu-pill'}`;
+          actPill.textContent = `${act} · Conf ${Number(bestPair.confidence_pct || 0).toFixed(0)}%`;
+          badges.appendChild(actPill);
+
+          if (bestPair.imminent_news_risk) {
+            const warnPill = document.createElement('span');
+            warnPill.className = 'delta-pill neg-pill';
+            warnPill.textContent = 'Noticia HIGH <2h';
+            badges.appendChild(warnPill);
+          }
+
+          top.append(titleWrap, badges);
+
+          const rationale = document.createElement('p');
+          rationale.className = 'g8-best-rationale tabular';
+          rationale.textContent = bestPair.rationale || '';
+          wrap.append(top, rationale);
+
+          const alt = act === 'COMPRA' ? pairRecs.best_sell : pairRecs.best_buy;
+          const topPairs = Array.isArray(pairRecs.top_pairs) ? pairRecs.top_pairs : [];
+          if ((alt && alt.pair) || topPairs.length > 1) {
+            const metaLine = document.createElement('div');
+            metaLine.className = 'g8-best-meta tabular';
+            if (alt && alt.pair && alt.pair !== bestPair.pair) {
+              const altSpan = document.createElement('span');
+              altSpan.textContent = `Alt. ${alt.action}: ${alt.pair} (Conf ${Number(alt.confidence_pct || 0).toFixed(0)}%)`;
+              metaLine.appendChild(altSpan);
+            }
+            if (topPairs.length > 1) {
+              const topSpan = document.createElement('span');
+              topSpan.textContent = `Top 3: ${topPairs.slice(0, 3).map(p => `${p.pair} ${p.action}(${Number(p.confidence_pct || 0).toFixed(0)}%)`).join(' · ')}`;
+              metaLine.appendChild(topSpan);
+            }
+            wrap.appendChild(metaLine);
+          }
+          bestBox.appendChild(wrap);
+        }
+
+        // 2) Las 8 Divisas G8 con % 1D, Barra Poder y % 5D
+        ranking.slice(0, 8).forEach(row => {
+          const cur = row.currency;
+          const info = (g8.currencies && g8.currencies[cur]) || row;
+          const bias = String(info.bias || 'NEUTRO').toUpperCase();
+          const s1d = info.strength_1d_pct;
+          const s5d = info.strength_5d_pct;
+          const power = info.strength_power_pct != null ? Number(info.strength_power_pct) : 50;
+
+          const card = document.createElement('div');
+          card.className = 'g8-card';
+
+          const head = document.createElement('div');
+          head.className = 'g8-card-head';
+          const label = document.createElement('strong');
+          label.textContent = cur;
+
+          const pill = document.createElement('span');
+          pill.className = `delta-pill tabular ${bias === 'ALCISTA' ? 'pos-pill' : bias === 'BAJISTA' ? 'neg-pill' : 'neu-pill'}`;
+          pill.textContent = s1d != null
+            ? `${Number(s1d) > 0 ? '+' : ''}${Number(s1d).toFixed(2)}%`
+            : `${Number(info.net_score || 0) > 0 ? '+' : ''}${Number(info.net_score || 0)}`;
+          head.append(label, pill);
+
+          const meter = document.createElement('div');
+          meter.className = 'g8-meter';
+          const fill = document.createElement('div');
+          fill.className = `g8-meter-fill ${bias === 'ALCISTA' ? 'is-bull' : bias === 'BAJISTA' ? 'is-bear' : 'is-neu'}`;
+          fill.style.width = `${Math.max(4, Math.min(100, power))}%`;
+          meter.appendChild(fill);
+
+          const foot = document.createElement('div');
+          foot.className = 'g8-card-foot tabular';
+          const pwrTxt = s1d != null ? `Poder ${power.toFixed(0)}%` : bias;
+          const s5dTxt = s5d != null ? `5D ${Number(s5d) > 0 ? '+' : ''}${Number(s5d).toFixed(2)}%` : `Cal ${Number(info.net_score || 0) >= 0 ? '+' : ''}${Number(info.net_score || 0)}`;
+          const leftSpan = document.createElement('span');
+          leftSpan.textContent = pwrTxt;
+          const rightSpan = document.createElement('span');
+          rightSpan.textContent = s5dTxt;
+          foot.append(leftSpan, rightSpan);
+
+          card.append(head, meter, foot);
+          strengthGrid.appendChild(card);
+        });
+
+        // 3) Correlaciones 20D + Noticias Alto Impacto
+        const negCorrs = Array.isArray(corrs.strongest_negative) ? corrs.strongest_negative : [];
+        const posCorrs = Array.isArray(corrs.strongest_positive) ? corrs.strongest_positive : [];
+        const upcoming = Array.isArray(g8.upcoming_high_impact) ? g8.upcoming_high_impact : [];
+
+        const renderCorrGroup = (title, items, pillClass) => {
+          const block = document.createElement('div');
+          block.className = 'g8-corr-group';
+          const h = document.createElement('div');
+          h.className = 'section-eyebrow';
+          h.textContent = title;
+          block.appendChild(h);
+          if (!items.length) {
+            const p = document.createElement('span');
+            p.className = 'flat-alert-desc';
+            p.textContent = 'Sin datos suficientes';
+            block.appendChild(p);
+            return block;
+          }
+          items.slice(0, 3).forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'pulse-row';
+            const left = document.createElement('div');
+            left.className = 'pulse-asset';
+            const st = document.createElement('strong');
+            st.textContent = item.pair;
+            left.appendChild(st);
+            const right = document.createElement('div');
+            right.className = 'pulse-metrics';
+            const badge = document.createElement('span');
+            badge.className = `delta-pill tabular ${pillClass}`;
+            badge.textContent = `${Number(item.corr_pct) > 0 ? '+' : ''}${Number(item.corr_pct).toFixed(1)}%`;
+            right.appendChild(badge);
+            row.append(left, right);
+            block.appendChild(row);
+          });
+          return block;
+        };
+
+        corrBox.appendChild(renderCorrGroup('Correlaciones Inversas (Divergencia 20d)', negCorrs, 'neg-pill'));
+        corrBox.appendChild(renderCorrGroup('Correlaciones Directas (Confluencia 20d)', posCorrs, 'pos-pill'));
+
+        const newsBlock = document.createElement('div');
+        newsBlock.className = 'g8-corr-group';
+        const nh = document.createElement('div');
+        nh.className = 'section-eyebrow';
+        nh.textContent = 'Radar Alto Impacto (24h)';
+        newsBlock.appendChild(nh);
+        if (!upcoming.length) {
+          const cleanSpan = document.createElement('span');
+          cleanSpan.className = 'flat-alert-desc';
+          cleanSpan.textContent = 'Ventana limpia: sin noticias HIGH próximas en 24h.';
+          newsBlock.appendChild(cleanSpan);
+        } else {
+          upcoming.slice(0, 3).forEach(ev => {
+            const row = document.createElement('div');
+            row.className = 'pulse-row';
+            const left = document.createElement('div');
+            left.className = 'pulse-asset';
+            const st = document.createElement('strong');
+            st.textContent = `${ev.country} · ${ev.title}`;
+            const sp = document.createElement('span');
+            sp.textContent = `${ev.caracas_time || '--'} (+${ev.hours_away ?? '--'}h) · Est ${ev.forecast ?? '--'}`;
+            left.append(st, sp);
+            row.appendChild(left);
+            newsBlock.appendChild(row);
+          });
+        }
+        corrBox.appendChild(newsBlock);
       }
 
       function renderAllForSelectedAsset() {

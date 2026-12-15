@@ -257,6 +257,9 @@ export function formatReporteMessage(sessionData, requestedSession = "", env = {
 
   const ctx = sessionData.session_context || {};
   const macro = sessionData.macro_context || {};
+  const g8Report = sessionData.g8_report || {};
+  const g8Ranking = Array.isArray(g8Report.ranking) ? g8Report.ranking : [];
+  const bestPair = g8Report?.pair_recommendations?.best_pair || null;
   const assets = Array.isArray(sessionData.assets) ? sessionData.assets : [];
   const label = escapeHtml(ctx.session_label || ctx.session || "Sesión");
   const carTime = escapeHtml(ctx.caracas_time || "N/D");
@@ -278,8 +281,27 @@ export function formatReporteMessage(sessionData, requestedSession = "", env = {
 
   lines.push(
     `📉 Real Yield 10Y: <code>${escapeHtml(fmtNumber(macro.real_yield_10y, 2))}%</code> (Z: <code>${escapeHtml(fmtNumber(macro.real_yield_z, 2))}</code>)`,
-    "",
   );
+
+  if (g8Ranking.length >= 2 && g8Ranking[0]?.strength_1d_pct !== undefined) {
+    const strongest = g8Ranking[0];
+    const weakest = g8Ranking[g8Ranking.length - 1];
+    lines.push(
+      `🌍 <b>Semáforo G8:</b> 🟢${escapeHtml(strongest.currency)} <code>${escapeHtml(fmtPct(strongest.strength_1d_pct))}</code> vs 🔴${escapeHtml(weakest.currency)} <code>${escapeHtml(fmtPct(weakest.strength_1d_pct))}</code>`,
+    );
+  }
+
+  if (bestPair && bestPair.pair) {
+    const act = String(bestPair.action || "ESPERAR");
+    const aIcon = act === "COMPRA" ? "🟢" : act === "VENTA" ? "🔴" : "⏳";
+    const conf = fmtNumber(bestPair.confidence_pct, 0);
+    const corr = fmtNumber(bestPair.currency_corr_pct, 0);
+    lines.push(
+      `🏆 <b>Mejor Par del Día:</b> ${aIcon} <b>${escapeHtml(bestPair.pair)} → ${escapeHtml(act)}</b> (Conf <code>${escapeHtml(conf)}%</code> · Corr <code>${escapeHtml(corr)}%</code>)`,
+    );
+  }
+
+  lines.push("");
 
   if (assets.length === 0) {
     lines.push("• Sin activos en este snapshot.");
@@ -322,10 +344,16 @@ export function formatMacroMessage(macroData, sessionData, env = {}) {
 
   const kpis = macroData?.kpis || {};
   const macroCtx = sessionData?.macro_context || {};
-  const g8Currencies = sessionData?.g8_report?.currencies || {};
-  const g8Events = Array.isArray(sessionData?.g8_report?.events)
-    ? sessionData.g8_report.events
-    : [];
+  const g8Report = sessionData?.g8_report || {};
+  const g8Currencies = g8Report.currencies || {};
+  const g8Ranking = Array.isArray(g8Report.ranking) ? g8Report.ranking : [];
+  const g8Corrs = g8Report.correlations || {};
+  const pairRecs = g8Report.pair_recommendations || {};
+  const g8Upcoming = Array.isArray(g8Report.upcoming_high_impact)
+    ? g8Report.upcoming_high_impact
+    : Array.isArray(g8Report.events)
+      ? g8Report.events
+      : [];
   const cotSummary = macroData?.cot?.summary || {};
 
   const realYield = macroCtx.real_yield_10y ?? kpis.real_yield_10y;
@@ -340,13 +368,71 @@ export function formatMacroMessage(macroData, sessionData, env = {}) {
     `• US10Y Real: <code>${escapeHtml(fmtNumber(realYield, 2))}%</code> · Breakeven: <code>${escapeHtml(fmtNumber(breakeven, 2))}%</code> · Z: <code>${escapeHtml(fmtNumber(realZ, 2))}</code>`,
   ];
 
-  const currencyEntries = Object.entries(g8Currencies);
-  if (currencyEntries.length > 0) {
-    lines.push("", "<b>Matriz de Divisas G8:</b>");
-    for (const [code, info] of currencyEntries.slice(0, 8)) {
-      const bias = escapeHtml(info?.bias || "NEUTRAL");
-      const score = info?.net_score !== undefined ? fmtNumber(info.net_score, 1) : "N/D";
-      lines.push(`• <b>${escapeHtml(code)}</b>: ${bias} (Score: <code>${escapeHtml(score)}</code>)`);
+  const orderedG8 =
+    g8Ranking.length > 0
+      ? g8Ranking.map((row) => [row.currency, g8Currencies[row.currency] || row])
+      : Object.entries(g8Currencies);
+
+  if (orderedG8.length > 0) {
+    lines.push("", "<b>Semáforo Fundamental G8 (Fuerza %):</b>");
+    for (const [code, info] of orderedG8.slice(0, 8)) {
+      const bias = String(info?.bias || "NEUTRO").toUpperCase();
+      const dot = bias === "ALCISTA" ? "🟢" : bias === "BAJISTA" ? "🔴" : "⚪";
+      if (info?.strength_1d_pct !== undefined) {
+        const s1d = fmtPct(info.strength_1d_pct);
+        const s5d = info?.strength_5d_pct !== undefined ? ` · 5D: <code>${escapeHtml(fmtPct(info.strength_5d_pct))}</code>` : "";
+        const pwr = fmtNumber(info?.strength_power_pct ?? 50, 0);
+        lines.push(
+          `${dot} <b>${escapeHtml(code)}</b>: <code>${escapeHtml(s1d)}</code> (Poder <code>${escapeHtml(pwr)}%</code>${s5d})`,
+        );
+      } else {
+        const score = info?.net_score !== undefined ? fmtNumber(info.net_score, 1) : "N/D";
+        lines.push(`${dot} <b>${escapeHtml(code)}</b>: ${escapeHtml(bias)} (Score: <code>${escapeHtml(score)}</code>)`);
+      }
+    }
+  }
+
+  const negCorrs = Array.isArray(g8Corrs.strongest_negative) ? g8Corrs.strongest_negative : [];
+  const posCorrs = Array.isArray(g8Corrs.strongest_positive) ? g8Corrs.strongest_positive : [];
+  if (negCorrs.length > 0 || posCorrs.length > 0) {
+    const winDays = g8Corrs.window_days || 20;
+    lines.push("", `<b>Correlaciones de Divisas G8 (${escapeHtml(winDays)}d):</b>`);
+    if (negCorrs.length > 0) {
+      const invTxt = negCorrs
+        .slice(0, 3)
+        .map((r) => `${r.pair} ${fmtNumber(r.corr_pct, 0)}%`)
+        .join(" · ");
+      lines.push(`• Inversas: <code>${escapeHtml(invTxt)}</code>`);
+    }
+    if (posCorrs.length > 0) {
+      const dirTxt = posCorrs
+        .slice(0, 3)
+        .map((r) => `${r.pair} ${fmtNumber(r.corr_pct, 0)}%`)
+        .join(" · ");
+      lines.push(`• Directas: <code>${escapeHtml(dirTxt)}</code>`);
+    }
+  }
+
+  const bestPair = pairRecs.best_pair;
+  if (bestPair && bestPair.pair) {
+    const act = String(bestPair.action || "ESPERAR");
+    const aIcon = act === "COMPRA" ? "🟢" : act === "VENTA" ? "🔴" : "⏳";
+    const conf = fmtNumber(bestPair.confidence_pct, 0);
+    const chg1d = fmtPct(bestPair.change_1d_pct);
+    const corrPct = fmtNumber(bestPair.currency_corr_pct, 0);
+    lines.push(
+      "",
+      "<b>🏆 Mejor Par del Día (COMPRA / VENTA):</b>",
+      `${aIcon} <b>${escapeHtml(bestPair.pair)} → ${escapeHtml(act)}</b> (Conf: <code>${escapeHtml(conf)}%</code> | Px: <code>${escapeHtml(bestPair.price ?? "N/D")}</code> <code>${escapeHtml(chg1d)}</code> | Corr: <code>${escapeHtml(corrPct)}%</code>)`,
+    );
+    if (bestPair.rationale) {
+      lines.push(`↳ <i>${escapeHtml(bestPair.rationale)}</i>`);
+    }
+    const alt = act === "COMPRA" ? pairRecs.best_sell : pairRecs.best_buy;
+    if (alt && alt.pair && alt.pair !== bestPair.pair) {
+      lines.push(
+        `• Alt. ${escapeHtml(alt.action)}: <b>${escapeHtml(alt.pair)}</b> (Conf <code>${escapeHtml(fmtNumber(alt.confidence_pct, 0))}%</code>)`,
+      );
     }
   }
 
@@ -364,10 +450,15 @@ export function formatMacroMessage(macroData, sessionData, env = {}) {
     }
   }
 
-  if (g8Events.length > 0) {
+  if (g8Upcoming.length > 0) {
     lines.push("", "<b>Eventos de Alto Impacto:</b>");
-    for (const ev of g8Events.slice(0, 4)) {
-      const title = typeof ev === "string" ? ev : ev?.title || ev?.event || JSON.stringify(ev);
+    for (const ev of g8Upcoming.slice(0, 4)) {
+      const title =
+        typeof ev === "string"
+          ? ev
+          : ev?.country && ev?.title
+            ? `${ev.country} · ${ev.title}${ev.caracas_time ? ` (${ev.caracas_time})` : ""}`
+            : ev?.title || ev?.event || JSON.stringify(ev);
       lines.push(`• ${escapeHtml(title)}`);
     }
   }
