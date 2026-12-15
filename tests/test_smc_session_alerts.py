@@ -785,6 +785,7 @@ class TestSessionAlertsPipeline(unittest.TestCase):
                 for msg_payload in posted:
                     txt = msg_payload["text"]
                     self.assertLessEqual(len(txt), 4000)
+                    self.assertNotIn("IDEKFX", txt.upper())
                     for tag in ("b", "i", "code", "blockquote"):
                         self.assertEqual(txt.count(f"<{tag}>"), txt.count(f"</{tag}>"))
 
@@ -804,7 +805,8 @@ class TestSessionAlertsPipeline(unittest.TestCase):
                 self.assertEqual(weekly["mode"], "weekly")
                 self.assertEqual(len(weekly["assets"]), 0)
                 self.assertTrue(weekly["telegram_delivery"]["dry_run"])
-                self.assertIn("TRIDENTE × IDEKFX", weekly["telegram_messages_preview"][0])
+                self.assertIn("TRIDENTE | OUTLOOK FUNDAMENTAL G8", weekly["telegram_messages_preview"][0])
+                self.assertNotIn("IDEKFX", "\n".join(weekly["telegram_messages_preview"]).upper())
 
                 # Test dry_run en sesión
                 dry = session_alerts.run_session_pipeline(

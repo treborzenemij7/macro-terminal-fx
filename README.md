@@ -8,9 +8,9 @@ Plataforma macro-cuantitativa de producción para análisis intermercado (Tipos 
 macro-terminal-fx/
 ├── server.py                # Backend FastAPI ligero (sirve UI, /api/data, /api/cot, /api/refresh)
 ├── fetch_macro.py           # Motor FRED (API JSON + CSV) + Yahoo Finance + CFTC Socrata (5 activos COT)
-├── fundamental_g8.py        # Motor IDEKFX G8 (FairEconomy JSON + noticias HIGH próximas + sesgo por par)
+├── fundamental_g8.py        # Motor Fundamental G8 (FairEconomy JSON + noticias HIGH próximas + sesgo por par)
 ├── smc_strategy.py          # Motor Cuantitativo: Fase 0 + SMC + Albercas + Tridentes + Perfiles + Confluencia
-├── session_alerts.py        # Pipeline unificado TRIDENTE x IDEKFX -> Alertas HTML exclusivas a Telegram
+├── session_alerts.py        # Pipeline unificado TRIDENTE -> Alertas HTML exclusivas a Telegram
 ├── index.html               # Terminal web oscuro con 3 gráficos ECharts sincronizados + Checklist NY
 ├── sample_macro_data.json   # Datos semilla realistas (MODO DEMO seguro antes del primer refresh)
 ├── start_terminal.bat       # Lanzador automático 1-clic para Windows (venv + uvicorn + navegador)
@@ -37,9 +37,9 @@ Cada semana calcula:
 - **Percentil Móvil de 52 Semanas (`percentile_52w`)** e **Índice Estocástico COT 52s (`cot_index_52w`)**.
 - **% sobre Open Interest (`net_pct_oi`)** y clasificación de régimen (`Extremo Largo ≥ 85%`, `Alcista`, `Neutro`, `Bajista`, `Extremo Corto ≤ 15%`).
 
-## Alertas Automáticas Unificadas (TRIDENTE × IDEKFX -> Telegram)
+## Alertas Automáticas Unificadas (TRIDENTE -> Telegram)
 
-El flujo `.github/workflows/session_alerts.yml` unifica los tres bots (`macro-terminal-fx` + `idekfx-bot` / `idekfx-fundamental-bot` + `Tridente`) entregando reportes HTML de alta lectura exclusivamente a Telegram (`TRIDENTE7_bot`):
+El flujo `.github/workflows/session_alerts.yml` unifica la lógica macro-cuantitativa y calendario G8 entregando reportes HTML de alta lectura exclusivamente a Telegram (`TRIDENTE7_bot`):
 
 | Disparador / Sesión | Horario Objetivo | Cron UTC (invierno/verano) | Alcance Analítico |
 | :--- | :--- | :--- | :--- |
