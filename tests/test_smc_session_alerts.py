@@ -1075,6 +1075,22 @@ class TestFundamentalG8AndTridenteEnhancements(unittest.TestCase):
         self.assertIn("python fetch_macro.py", wf_text)
         self.assertIn("gh-pages", wf_text)
 
+    def test_glassy_dashboard_v2_ui_contracts(self):
+        html_text = (REPO_DIR / "index.html").read_text(encoding="utf-8")
+        for marker in (
+            "backdrop-filter",
+            'role="tablist"',
+            "data-theme",
+            "./macro_dashboard_data.json",
+            "./session_alert_latest.json",
+            "isStaticHost",
+            "Actualizar en Vivo",
+            "Filtro Diario Pre-NY",
+            "macro_terminal_fx_state_v1",
+        ):
+            self.assertIn(marker, html_text)
+        self.assertNotIn("idekfx", html_text.lower())
+
 
 if __name__ == "__main__":
     unittest.main()
