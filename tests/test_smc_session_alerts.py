@@ -993,6 +993,88 @@ class TestFundamentalG8AndTridenteEnhancements(unittest.TestCase):
         self.assertEqual(conf["score"], 100)
         self.assertEqual(conf["stars"], "★★★★★")
 
+    def test_fetch_twelvedata_daily_points_sorting_dedup_retry_and_redaction(self):
+        class _Resp:
+            def __init__(self, status_code: int, payload: dict):
+                self.status_code = status_code
+                self._payload = payload
+
+            def raise_for_status(self):
+                if self.status_code >= 400:
+                    raise RuntimeError(f"HTTP {self.status_code}")
+
+            def json(self):
+                return self._payload
+
+        class _RetrySession:
+            def __init__(self):
+                self.calls = 0
+
+            def get(self, url, params=None, headers=None, timeout=20):
+                self.calls += 1
+                if self.calls == 1:
+                    return _Resp(429, {"status": "error", "code": 429, "message": "rate limit"})
+                return _Resp(
+                    200,
+                    {
+                        "status": "ok",
+                        "values": [
+                            {"datetime": "2026-12-14", "close": "3670.10"},
+                            {"datetime": "2026-12-13", "close": "3660.50"},
+                            {"datetime": "2026-12-14", "close": "3673.56"},
+                            {"datetime": "bad-date", "close": "100.0"},
+                            {"datetime": "2026-12-12", "close": "-1.0"},
+                        ],
+                    },
+                )
+
+        sleeps = []
+        sess = _RetrySession()
+        pts = fetch_macro.fetch_twelvedata_daily_points(
+            symbol="XAU/USD",
+            outputsize=500,
+            api_key="TD_SECRET_XYZ",
+            session=sess,
+            sleep_fn=sleeps.append,
+        )
+        self.assertEqual(sess.calls, 2)
+        self.assertEqual(len(sleeps), 1)
+        self.assertEqual(pts, [("2026-12-13", 3660.5), ("2026-12-14", 3673.56)])
+
+        # Sin API key -> retorna vacío sin tocar red
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(fetch_macro.fetch_twelvedata_daily_points("XAU/USD", session=sess), [])
+
+        # Error HTTP debe redactar apikey y secreto
+        class _ErrSession:
+            def get(self, url, params=None, headers=None, timeout=20):
+                raise RuntimeError(
+                    "GET https://api.twelvedata.com/time_series?apikey=TD_SECRET_XYZ failed"
+                )
+
+        with self.assertRaises(RuntimeError) as ctx:
+            fetch_macro.fetch_twelvedata_daily_points(
+                symbol="XAU/USD",
+                api_key="TD_SECRET_XYZ",
+                session=_ErrSession(),
+                sleep_fn=sleeps.append,
+            )
+        msg = str(ctx.exception)
+        self.assertNotIn("TD_SECRET_XYZ", msg)
+        self.assertIn("[REDACTED]", msg)
+
+    def test_static_github_pages_fallback_and_workflow_deployment(self):
+        html_text = (REPO_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertIn("./macro_dashboard_data.json", html_text)
+        self.assertIn("isStaticHost", html_text)
+
+        wf_text = (REPO_DIR / ".github" / "workflows" / "session_alerts.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("contents: write", wf_text)
+        self.assertIn("python fetch_macro.py", wf_text)
+        self.assertIn("gh-pages", wf_text)
+
 
 if __name__ == "__main__":
     unittest.main()

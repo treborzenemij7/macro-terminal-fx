@@ -20,6 +20,7 @@ import io
 import json
 import math
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -818,12 +819,134 @@ def fetch_cftc_asset(
     )
 
 
+def _sanitize_twelvedata_error(exc: Any, secret_value: str = "") -> str:
+    """Elimina cualquier apikey o token de mensajes de error de Twelve Data."""
+    msg = str(exc or "")
+    if secret_value:
+        msg = msg.replace(secret_value, "[REDACTED]")
+    return re.sub(
+        r"(apikey|api_key|token)=([^&\s]+)",
+        r"\1=[REDACTED]",
+        msg,
+        flags=re.IGNORECASE,
+    )
+
+
+def fetch_twelvedata_daily_points(
+    symbol: str = "XAU/USD",
+    outputsize: int = 500,
+    api_key: Optional[str] = None,
+    session: Any = None,
+    sleep_fn: Any = None,
+) -> list[tuple[str, float]]:
+    """Descarga cierres diarios reales desde Twelve Data API en Python puro con 1 reintento en rate-limit (429)."""
+    resolved_key = (
+        api_key
+        if api_key is not None
+        else (
+            os.getenv("TWELVE_DATA_API_KEY")
+            or os.getenv("TWELVEDATA_API_KEY")
+            or os.getenv("TWELVE_API_KEY")
+            or os.getenv("TWELVE_DATA_KEY")
+            or ""
+        )
+    ).strip()
+    if not resolved_key:
+        return []
+
+    if session is None:
+        import requests  # type: ignore
+
+        client = requests
+    else:
+        client = session
+
+    if sleep_fn is None:
+        import time
+
+        do_sleep = time.sleep
+    else:
+        do_sleep = sleep_fn
+
+    url = "https://api.twelvedata.com/time_series"
+    params = {
+        "symbol": symbol,
+        "interval": "1day",
+        "outputsize": str(max(1, min(int(outputsize), 5000))),
+        "timezone": "UTC",
+        "order": "asc",
+        "apikey": resolved_key,
+    }
+
+    payload: Any = None
+    last_err: Optional[str] = None
+    for attempt in range(2):
+        try:
+            resp = client.get(url, params=params, headers=DEFAULT_HEADERS, timeout=20)
+            status_code = int(getattr(resp, "status_code", 200) or 200)
+            if status_code == 429:
+                last_err = "HTTP 429 Twelve Data rate limit"
+                if attempt == 0:
+                    do_sleep(32)
+                    continue
+                raise RuntimeError(last_err)
+            if hasattr(resp, "raise_for_status"):
+                resp.raise_for_status()
+            payload = resp.json()
+        except Exception as exc:
+            safe_msg = _sanitize_twelvedata_error(exc, resolved_key)
+            if "429" in safe_msg and attempt == 0:
+                last_err = safe_msg
+                do_sleep(32)
+                continue
+            raise RuntimeError(f"Twelve Data {symbol}: {safe_msg}") from None
+
+        if isinstance(payload, dict) and payload.get("status") == "error":
+            err_code = payload.get("code")
+            err_msg = _sanitize_twelvedata_error(
+                payload.get("message") or "API error", resolved_key
+            )
+            if str(err_code) == "429" and attempt == 0:
+                last_err = f"code=429 {err_msg}"
+                do_sleep(32)
+                continue
+            raise RuntimeError(f"Twelve Data {symbol} error {err_code}: {err_msg}")
+        break
+
+    values = payload.get("values") if isinstance(payload, dict) else []
+    if not isinstance(values, list) or not values:
+        raise RuntimeError(
+            f"Twelve Data {symbol}: respuesta sin velas ({last_err or 'vacía'})."
+        )
+
+    deduped: dict[str, float] = {}
+    for row in values:
+        if not isinstance(row, dict):
+            continue
+        raw_dt = str(row.get("datetime") or "").strip()[:10]
+        if len(raw_dt) != 10:
+            continue
+        try:
+            datetime.strptime(raw_dt, "%Y-%m-%d")
+        except ValueError:
+            continue
+        try:
+            close_val = float(row.get("close"))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(close_val) or close_val <= 0:
+            continue
+        deduped[raw_dt] = close_val
+
+    return sorted(deduped.items(), key=lambda item: item[0])
+
+
 def build_dashboard_payload(
     output_path: str | Path = "macro_dashboard_data.json",
     lookback_days: int = 520,
     series_days: int = 252,
 ) -> dict[str, Any]:
-    """Orquesta descarga live (FRED + Yahoo + 5 contratos CFTC COT) y guarda payload JSON."""
+    """Orquesta descarga live (FRED + Yahoo + Twelve Data Spot + 5 contratos CFTC COT) y guarda payload JSON."""
     np, pd, requests, _ = _import_live_dependencies()
     out_path = Path(output_path)
 
@@ -844,7 +967,53 @@ def build_dashboard_payload(
         breakeven_10y = fetch_fred_series("T10YIE", start_date, session=session)
         mkt, market_sources = fetch_market_data(start_date)
 
-        if market_sources.get("XAUUSD") and market_sources["XAUUSD"] != "XAUUSD=X":
+        td_key = (
+            os.getenv("TWELVE_DATA_API_KEY")
+            or os.getenv("TWELVEDATA_API_KEY")
+            or os.getenv("TWELVE_API_KEY")
+            or os.getenv("TWELVE_DATA_KEY")
+            or ""
+        ).strip()
+        if td_key:
+            try:
+                spot_points = fetch_twelvedata_daily_points(
+                    "XAU/USD",
+                    outputsize=min(max(lookback_days + 60, series_days + 120, 500), 5000),
+                    api_key=td_key,
+                    session=session,
+                )
+                if len(spot_points) >= 30:
+                    td_idx = (
+                        pd.to_datetime([dt for dt, _ in spot_points])
+                        .tz_localize(None)
+                        .normalize()
+                    )
+                    td_series = pd.Series(
+                        [val for _, val in spot_points], index=td_idx, dtype="float64"
+                    )
+                    td_series = td_series[~td_series.index.duplicated(keep="last")].sort_index()
+                    td_series = td_series[td_series.index >= pd.Timestamp(start_date)].ffill()
+                    td_series.name = "XAUUSD"
+                    if isinstance(mkt, pd.DataFrame):
+                        union_idx = mkt.index.union(td_series.index).sort_values()
+                        mkt = mkt.reindex(union_idx)
+                        mkt["XAUUSD"] = td_series.reindex(union_idx).ffill()
+                        for col in mkt.columns:
+                            if col != "XAUUSD":
+                                mkt[col] = mkt[col].ffill()
+                    else:
+                        mkt["XAUUSD"] = td_series
+                    market_sources["XAUUSD"] = "Twelve Data (XAU/USD Spot)"
+            except Exception as exc:
+                safe_err = _sanitize_twelvedata_error(exc, td_key)
+                warnings.append(
+                    f"No se pudo obtener Spot XAU/USD desde Twelve Data ({safe_err}); usando Yahoo {market_sources.get('XAUUSD', 'GC=F')}."
+                )
+
+        if market_sources.get("XAUUSD") and market_sources["XAUUSD"] not in {
+            "XAUUSD=X",
+            "Twelve Data (XAU/USD Spot)",
+        }:
             warnings.append(
                 f"Ticker spot XAUUSD=X incompleto en Yahoo Finance; usando fallback {market_sources['XAUUSD']}."
             )
@@ -978,7 +1147,7 @@ def build_dashboard_payload(
     payload = {
         "schema_version": 2,
         "data_mode": "live",
-        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "market_sources": market_sources,
         "warnings": warnings,
         "kpis": kpis,
