@@ -92,8 +92,16 @@ python session_alerts.py --mode weekly --watchlist XAUUSD,USTECH100 --dry-run
 - **Checklist Macro Semanal (6 pasos)** y **Filtro Diario Pre-NY (5 pasos)** con semáforo operativo automático (`LUZ VERDE` / `PRECAUCIÓN` / `NO OPERAR`).
 - **Bitácora de Alertas de Divergencia**: permite capturar en 1 clic señales automáticas (`|Z| ≥ 1.5σ` o extremos COT) o registrar notas manuales con instantánea de `DFII10`, divergencia y percentil COT, además de **Exportar / Importar JSON**.
 
+## Bot Interactivo 24/7 en Cloudflare Workers (`cloudflare-worker/`)
+
+El menú interactivo de Telegram responde 24/7 mediante el Cloudflare Worker `tridente-telegram-bot` (`cloudflare-worker/src/index.js`), sin depender de servidores locales:
+
+- **Comandos soportados:** `/start`, `/precios` (precios live y tasas US10Y/Real Yield), `/reporte` (`/londres`, `/ny`, `/asia`), `/macro` (G8 + FRED + COT 52s) y `/ayuda`, además de botones inline (`callback_query`).
+- **Auto-registro y seguridad:** verifica `POST /webhook` con `X-Telegram-Bot-Api-Secret-Token` (`timingSafeEqual`) y un cron (`*/10 * * * *`) ejecuta `setWebhook` + `setMyCommands` automáticamente en cuanto `TELEGRAM_BOT_TOKEN` está configurado en Cloudflare Settings (opcionalmente `GH_WORKFLOW_TOKEN` y `TELEGRAM_CHAT_ID` para despacho bajo demanda y lista blanca).
+
 ## Pruebas Locales
 
 ```bash
+node --test cloudflare-worker/test/worker.test.mjs
 python -m unittest discover -s tests -v
 ```

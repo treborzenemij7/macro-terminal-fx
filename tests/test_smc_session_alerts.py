@@ -1287,7 +1287,59 @@ class TestFundamentalG8AndTridenteEnhancements(unittest.TestCase):
             self.assertIn(marker, html_text)
         self.assertNotIn("idekfx", html_text.lower())
 
+    def test_cloudflare_worker_telegram_webhook_contracts(self):
+        import json
+        import session_alerts as session_alerts_mod
+
+        wrangler_path = REPO_DIR / "cloudflare-worker" / "wrangler.jsonc"
+        worker_js_path = REPO_DIR / "cloudflare-worker" / "src" / "index.js"
+        worker_test_path = REPO_DIR / "cloudflare-worker" / "test" / "worker.test.mjs"
+
+        self.assertTrue(wrangler_path.exists())
+        self.assertTrue(worker_js_path.exists())
+        self.assertTrue(worker_test_path.exists())
+
+        wrangler_cfg = json.loads(wrangler_path.read_text(encoding="utf-8"))
+        self.assertEqual(wrangler_cfg["name"], "tridente-telegram-bot")
+        self.assertIn("nodejs_compat", wrangler_cfg["compatibility_flags"])
+        self.assertTrue(wrangler_cfg["observability"]["enabled"])
+        self.assertTrue(wrangler_cfg["observability"]["traces"]["enabled"])
+        self.assertIn("*/10 * * * *", wrangler_cfg["triggers"]["crons"])
+
+        worker_js = worker_js_path.read_text(encoding="utf-8")
+        for marker in (
+            "timingSafeEqual",
+            "evaluateScheduledDispatch",
+            "ensureTelegramWebhook",
+            "/webhook",
+            "/health",
+            '"precios"',
+            '"reporte"',
+            '"macro"',
+            '"ayuda"',
+        ):
+            self.assertIn(marker, worker_js)
+        self.assertNotIn("idekfx", worker_js.lower())
+
+        captured = {}
+
+        class _CmdResp:
+            status_code = 200
+            text = '{"ok":true}'
+
+        class _CmdSession:
+            def post(self, url, json=None, timeout=None):
+                captured["url"] = url
+                captured["commands"] = (json or {}).get("commands", [])
+                return _CmdResp()
+
+        ok = session_alerts_mod.sync_telegram_bot_commands("123:DUMMY", session=_CmdSession())
+        self.assertTrue(ok)
+        cmd_names = [c["command"] for c in captured["commands"]]
+        self.assertEqual(cmd_names, ["start", "reporte", "macro", "precios", "ayuda"])
+
 
 if __name__ == "__main__":
     unittest.main()
+
 
