@@ -630,6 +630,50 @@ class TestSessionAlertsPipeline(unittest.TestCase):
             )
         self.assertNotIn("secret_tg_tok", str(err_ctx.exception))
 
+    def test_telegram_error_description_and_getupdates_discovery(self):
+        # 1. HTTP 400 con JSON description de Telegram se muestra sin exponer bot_token
+        bad_sess = _DummyHttpSession(
+            post_handler=lambda u, p: _DummyResponse(
+                400,
+                json_data={"ok": False, "error_code": 400, "description": "Bad Request: wrong chat format"},
+            ),
+            get_handler=lambda u, p: _DummyResponse(200, json_data={"ok": True, "result": []}),
+        )
+        with self.assertRaises(RuntimeError) as ctx_400:
+            session_alerts.send_telegram_messages(
+                ["test"], bot_token="8852461941:secret_abc", chat_id="-100111", session=bad_sess
+            )
+        self.assertIn("Bad Request: wrong chat format", str(ctx_400.exception))
+        self.assertNotIn("secret_abc", str(ctx_400.exception))
+
+        # 2. chat_id vacío o igual al ID propio del bot ("8852461941") descubre el chat real vía getUpdates
+        for wrong_chat in ("", "8852461941"):
+            posted_targets = []
+
+            def get_updates(url, params):
+                self.assertIn("/getUpdates", url)
+                return _DummyResponse(
+                    200,
+                    json_data={
+                        "ok": True,
+                        "result": [
+                            {"update_id": 1, "message": {"chat": {"id": 8852461941}, "text": "self"}},
+                            {"update_id": 2, "message": {"chat": {"id": 555123456}, "text": "/start"}},
+                        ],
+                    },
+                )
+
+            def post_msg(url, payload):
+                posted_targets.append(payload["chat_id"])
+                return _DummyResponse(200, json_data={"ok": True, "result": {"message_id": 77}})
+
+            sess = _DummyHttpSession(get_handler=get_updates, post_handler=post_msg)
+            res = session_alerts.send_telegram_messages(
+                ["Alerta OK"], bot_token="8852461941:secret_abc", chat_id=wrong_chat, session=sess
+            )
+            self.assertEqual(len(res), 1)
+            self.assertEqual(posted_targets, ["555123456"])
+
     def test_e2e_run_session_pipeline_mocked(self):
         daily = _make_ohlcv_bars(datetime(2026, 1, 1, tzinfo=timezone.utc), 60, 1440, _linspace(2500.0, 2650.0, 60), spread=6.0)
         h4 = _make_ohlcv_bars(datetime(2026, 1, 15, tzinfo=timezone.utc), 130, 240, _linspace(2550.0, 2650.0, 130), spread=4.0)

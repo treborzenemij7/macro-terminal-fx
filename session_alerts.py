@@ -685,6 +685,35 @@ def format_telegram_messages(report: dict[str, Any], max_chars: int = 4000) -> l
     return chunks or ["<b>MACRO TERMINAL FX</b>: Sin contenido para mostrar."]
 
 
+def _discover_telegram_chat_id(bot_token: str, client: Any) -> str:
+    """Consulta getUpdates en Telegram como respaldo para recuperar el chat_id reciente."""
+    try:
+        resp = client.get(
+            f"https://api.telegram.org/bot{bot_token}/getUpdates",
+            timeout=15,
+        )
+        if getattr(resp, "status_code", 200) >= 400:
+            return ""
+        data = resp.json()
+        if not isinstance(data, dict) or not data.get("ok"):
+            return ""
+        bot_own_id = bot_token.split(":", 1)[0] if ":" in bot_token else ""
+        for upd in reversed(data.get("result") or []):
+            if not isinstance(upd, dict):
+                continue
+            for key in ("message", "my_chat_member", "channel_post", "edited_message"):
+                obj = upd.get(key)
+                if isinstance(obj, dict):
+                    chat = obj.get("chat")
+                    if isinstance(chat, dict) and chat.get("id") is not None:
+                        cand = str(chat["id"]).strip()
+                        if cand and cand != bot_own_id:
+                            return cand
+    except Exception:
+        return ""
+    return ""
+
+
 def send_telegram_messages(
     messages: list[str],
     bot_token: str,
@@ -694,8 +723,8 @@ def send_telegram_messages(
     """Envía mensajes HTML exclusivos a Telegram validando respuesta y protegiendo credenciales."""
     token = (bot_token or "").strip()
     target_chat = (chat_id or "").strip()
-    if not token or not target_chat:
-        raise ValueError("Faltan credenciales TELEGRAM_BOT_TOKEN o TELEGRAM_CHAT_ID.")
+    if not token:
+        raise ValueError("Falta credencial TELEGRAM_BOT_TOKEN.")
 
     if session is not None:
         client = session
@@ -704,30 +733,69 @@ def send_telegram_messages(
 
         client = requests_mod
 
+    bot_own_id = token.split(":", 1)[0] if ":" in token else ""
+    discovered_tried = False
+    if not target_chat or (bot_own_id and target_chat == bot_own_id):
+        discovered_tried = True
+        discovered = _discover_telegram_chat_id(token, client)
+        if discovered:
+            target_chat = discovered
+        else:
+            raise ValueError(
+                "Falta TELEGRAM_CHAT_ID (y getUpdates no encontró un chat reciente; envía /start al bot o configura TELEGRAM_CHAT_ID)."
+            )
+
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     results: list[dict[str, Any]] = []
 
     for idx, text in enumerate(messages, start=1):
-        try:
-            resp = client.post(
-                url,
-                json={
-                    "chat_id": target_chat,
-                    "text": text,
-                    "parse_mode": "HTML",
-                    "disable_web_page_preview": True,
-                },
-                timeout=15,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            if not isinstance(data, dict) or not data.get("ok"):
-                desc = data.get("description") if isinstance(data, dict) else "Respuesta Telegram no OK"
-                raise RuntimeError(f"Telegram rechazó el mensaje #{idx}: {desc}")
+        for attempt in (1, 2):
+            try:
+                resp = client.post(
+                    url,
+                    json={
+                        "chat_id": target_chat,
+                        "text": text,
+                        "parse_mode": "HTML",
+                        "disable_web_page_preview": True,
+                    },
+                    timeout=15,
+                )
+            except Exception as exc:
+                raise RuntimeError(_sanitize_error_message(exc, [token])) from None
+
+            status = int(getattr(resp, "status_code", 200))
+            data: Any = None
+            try:
+                data = resp.json()
+            except Exception:
+                data = None
+
+            if status >= 400 or not isinstance(data, dict) or not data.get("ok"):
+                desc = (
+                    (data.get("description") if isinstance(data, dict) else None)
+                    or getattr(resp, "text", None)
+                    or f"HTTP {status}"
+                )
+                desc_lower = str(desc).lower()
+                if (
+                    idx == 1
+                    and attempt == 1
+                    and not discovered_tried
+                    and ("bots can't send messages to bots" in desc_lower or "chat not found" in desc_lower)
+                ):
+                    discovered_tried = True
+                    discovered = _discover_telegram_chat_id(token, client)
+                    if discovered and discovered != target_chat:
+                        target_chat = discovered
+                        continue
+                raise RuntimeError(
+                    _sanitize_error_message(f"Telegram HTTP {status} (mensaje #{idx}): {desc}", [token])
+                )
+
             msg_id = (data.get("result") or {}).get("message_id")
             results.append({"chunk": idx, "ok": True, "message_id": msg_id, "chars": len(text)})
-        except Exception as exc:
-            raise RuntimeError(_sanitize_error_message(exc, [token])) from None
+            break
 
     return results
 
