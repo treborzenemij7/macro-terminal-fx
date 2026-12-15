@@ -839,11 +839,14 @@ class TestSessionAlertsPipeline(unittest.TestCase):
         self.assertTrue(wf_path.exists())
         text = wf_path.read_text(encoding="utf-8")
         for required in (
-            'cron: "0 22 * * 0"',
-            'cron: "5 23 * * 0-4"',
-            'cron: "5 0 * * 1-5"',
-            'cron: "5 7,8 * * 1-5"',
-            'cron: "30 12,13 * * 1-5"',
+            'cron: "17,47 22 * * 0"',
+            'cron: "17,47 11 * * 1-5"',
+            'cron: "7,27 23 * * 0-4"',
+            'cron: "7,27 0 * * 1-5"',
+            'cron: "7,27 7,8 * * 1-5"',
+            'cron: "23,43 12,13 * * 1-5"',
+            "--dedup-state-file",
+            ".sent_schedule_state.json",
             "workflow_dispatch:",
             "mode:",
             "risk_profile:",
@@ -855,6 +858,199 @@ class TestSessionAlertsPipeline(unittest.TestCase):
             "FRED_API_KEY:",
         ):
             self.assertIn(required, text)
+
+    def test_backup_schedule_windows_and_dedup_prevents_duplicates(self):
+        # Backup slots invierno (EST / GMT)
+        ok_asia_w, s1, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 1, 14, 0, 27, tzinfo=timezone.utc)
+        )
+        self.assertTrue(ok_asia_w)
+        self.assertEqual(s1, "ASIA")
+
+        ok_lon_w, s2, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 1, 14, 8, 27, tzinfo=timezone.utc)
+        )
+        self.assertTrue(ok_lon_w)
+        self.assertEqual(s2, "LONDON")
+
+        ok_ny_w, s3, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 1, 14, 13, 43, tzinfo=timezone.utc)
+        )
+        self.assertTrue(ok_ny_w)
+        self.assertEqual(s3, "NY")
+
+        # Horas fuera de DST siguen bloqueadas
+        self.assertFalse(
+            session_alerts.should_run_in_schedule_window(
+                datetime(2026, 1, 13, 23, 27, tzinfo=timezone.utc)
+            )[0]
+        )
+        self.assertFalse(
+            session_alerts.should_run_in_schedule_window(
+                datetime(2026, 1, 14, 7, 27, tzinfo=timezone.utc)
+            )[0]
+        )
+        self.assertFalse(
+            session_alerts.should_run_in_schedule_window(
+                datetime(2026, 1, 14, 12, 23, tzinfo=timezone.utc)
+            )[0]
+        )
+
+        # Backup slots verano (EDT / BST)
+        ok_asia_s, s4, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 7, 14, 23, 27, tzinfo=timezone.utc)
+        )
+        self.assertTrue(ok_asia_s)
+        self.assertEqual(s4, "ASIA")
+        self.assertFalse(
+            session_alerts.should_run_in_schedule_window(
+                datetime(2026, 7, 15, 0, 27, tzinfo=timezone.utc)
+            )[0]
+        )
+
+        ok_lon_s, s5, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 7, 14, 7, 27, tzinfo=timezone.utc)
+        )
+        self.assertTrue(ok_lon_s)
+        self.assertEqual(s5, "LONDON")
+
+        ok_ny_s, s6, _ = session_alerts.should_run_in_schedule_window(
+            datetime(2026, 7, 14, 12, 43, tzinfo=timezone.utc)
+        )
+        self.assertTrue(ok_ny_s)
+        self.assertEqual(s6, "NY")
+
+        # Deduplicación idempotente para cron session y weekly, pero no para manual (enforce_window=False)
+        daily = _make_ohlcv_bars(
+            datetime(2026, 1, 1, tzinfo=timezone.utc), 60, 1440, _linspace(2500.0, 2650.0, 60), spread=6.0
+        )
+        h4 = _make_ohlcv_bars(
+            datetime(2026, 1, 15, tzinfo=timezone.utc), 130, 240, _linspace(2550.0, 2650.0, 130), spread=4.0
+        )
+        m5 = _make_ohlcv_bars(
+            datetime(2026, 3, 1, tzinfo=timezone.utc), 60, 5, _linspace(2640.0, 2660.0, 60), spread=1.5
+        )
+        m15 = session_alerts.resample_ohlcv(m5, "15min")
+
+        posted = []
+
+        def get_handler(url, params):
+            return _DummyResponse(200, json_data=[])
+
+        def post_handler(url, payload):
+            posted.append(payload)
+            return _DummyResponse(200, json_data={"ok": True, "result": {"message_id": len(posted)}})
+
+        sess = _DummyHttpSession(get_handler=get_handler, post_handler=post_handler)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_file = Path(tmpdir) / "alert.json"
+            state_file = Path(tmpdir) / "dedup_state.json"
+            with (
+                patch.dict(
+                    os.environ,
+                    {
+                        "FRED_API_KEY": "fred_demo",
+                        "TWELVE_DATA_API_KEY": "td_demo",
+                        "TELEGRAM_BOT_TOKEN": "111:tg_demo",
+                        "TELEGRAM_CHAT_ID": "999888",
+                    },
+                ),
+                patch.object(
+                    session_alerts,
+                    "fetch_macro_and_cot_context",
+                    return_value=(
+                        {"real_yield_10y": 2.79, "breakeven_10y": 2.08, "real_yield_z": -0.7, "fred_mode": "JSON API Oficial"},
+                        {"XAUUSD": {"net": 98851, "percentile_52w": 34.6, "regime": "Bajista"}},
+                    ),
+                ),
+                patch.object(
+                    session_alerts,
+                    "fetch_asset_multi_tf",
+                    side_effect=lambda asset_key, td_client, warnings: {
+                        "daily": daily,
+                        "h4": h4,
+                        "m15": m15,
+                        "m5": m5,
+                        "source": f"Mock ({asset_key})",
+                    },
+                ),
+            ):
+                # Primer disparo Londres (08:07 UTC invierno = 08:07 GMT)
+                r1 = session_alerts.run_session_pipeline(
+                    session_name="auto",
+                    watchlist=["XAUUSD"],
+                    enforce_window=True,
+                    dry_run=False,
+                    output_path=out_file,
+                    now_utc=datetime(2026, 1, 14, 8, 7, tzinfo=timezone.utc),
+                    http_session=sess,
+                    mode="session",
+                    dedup_state_path=state_file,
+                )
+                self.assertEqual(r1["status"], "OK")
+                cnt_after_r1 = len(posted)
+                self.assertGreaterEqual(cnt_after_r1, 1)
+
+                # Segundo disparo backup Londres mismo día (08:27 UTC) -> SKIPPED_ALREADY_SENT
+                r2 = session_alerts.run_session_pipeline(
+                    session_name="auto",
+                    watchlist=["XAUUSD"],
+                    enforce_window=True,
+                    dry_run=False,
+                    output_path=out_file,
+                    now_utc=datetime(2026, 1, 14, 8, 27, tzinfo=timezone.utc),
+                    http_session=sess,
+                    mode="session",
+                    dedup_state_path=state_file,
+                )
+                self.assertEqual(r2["status"], "SKIPPED_ALREADY_SENT")
+                self.assertEqual(len(posted), cnt_after_r1)
+
+                # Primer disparo Macro G8 matutino (11:17 UTC)
+                w1 = session_alerts.run_session_pipeline(
+                    session_name="ASIA",
+                    watchlist=["XAUUSD"],
+                    enforce_window=True,
+                    dry_run=False,
+                    output_path=out_file,
+                    now_utc=datetime(2026, 1, 14, 11, 17, tzinfo=timezone.utc),
+                    http_session=sess,
+                    mode="weekly",
+                    dedup_state_path=state_file,
+                )
+                self.assertEqual(w1["status"], "OK")
+                cnt_after_w1 = len(posted)
+                self.assertGreater(cnt_after_w1, cnt_after_r1)
+
+                # Backup Macro G8 mismo día (11:47 UTC) -> SKIPPED_ALREADY_SENT
+                w2 = session_alerts.run_session_pipeline(
+                    session_name="ASIA",
+                    watchlist=["XAUUSD"],
+                    enforce_window=True,
+                    dry_run=False,
+                    output_path=out_file,
+                    now_utc=datetime(2026, 1, 14, 11, 47, tzinfo=timezone.utc),
+                    http_session=sess,
+                    mode="weekly",
+                    dedup_state_path=state_file,
+                )
+                self.assertEqual(w2["status"], "SKIPPED_ALREADY_SENT")
+                self.assertEqual(len(posted), cnt_after_w1)
+
+                # Disparo manual sin enforce_window sigue enviando libremente
+                m1 = session_alerts.run_session_pipeline(
+                    session_name="LONDON",
+                    watchlist=["XAUUSD"],
+                    enforce_window=False,
+                    dry_run=False,
+                    output_path=out_file,
+                    now_utc=datetime(2026, 1, 14, 8, 30, tzinfo=timezone.utc),
+                    http_session=sess,
+                    mode="session",
+                )
+                self.assertEqual(m1["status"], "OK")
+                self.assertGreater(len(posted), cnt_after_w1)
 
 
 class TestFundamentalG8AndTridenteEnhancements(unittest.TestCase):

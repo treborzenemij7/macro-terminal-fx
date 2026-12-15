@@ -9,6 +9,8 @@ __pycache__/
 # Datos live generados en ejecución local (se mantiene sample_macro_data.json en git)
 macro_dashboard_data.json
 session_alert_latest.json
+.sent_schedule_state.json
+.prev_*.json
 *.tmp
 
 # Variables locales y sistema
