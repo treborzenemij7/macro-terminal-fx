@@ -460,21 +460,6 @@
       display: flex;
     }
 
-    /* 6-Card Interactive KPI Strip */
-    .kpi-strip {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 12px;
-    }
-
-    @media (max-width: 1180px) {
-      .kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    }
-
-    @media (max-width: 640px) {
-      .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-
     .kpi-glass {
       border-radius: var(--radius-lg);
       padding: 14px 16px;
@@ -1368,6 +1353,281 @@
       #cotChart { height: 250px; }
     }
 
+    /* =========================================================
+       STATS CARD SYSTEM + GLASSY ASSET SIDEBAR
+       glass-card · p-6 · rounded-2xl · hover lift -5px
+       ========================================================= */
+    :root {
+      --card-radius: 1rem;
+      --card-pad: 1.5rem;
+      --card-lift: -5px;
+      --stat-title: rgba(255, 255, 255, 0.6);
+      --stat-up: #34D399;
+      --stat-down: #F87171;
+      --sidebar-w: 276px;
+      --sidebar-w-collapsed: 88px;
+    }
+
+    html[data-theme="light"] {
+      --stat-title: var(--text-muted);
+      --stat-up: var(--accent-green);
+      --stat-down: var(--accent-red);
+    }
+
+    .glass-card {
+      border-radius: var(--card-radius);
+      transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), box-shadow 0.28s var(--ease-out);
+    }
+
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+      .glass-card:hover {
+        transform: translateY(var(--card-lift));
+        border-color: var(--glass-border-strong);
+        box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      }
+    }
+
+    /* Large chart panels lift gently (-2px) so content does not jump */
+    .glass-panel.glass-card { --card-lift: -2px; padding: var(--card-pad); }
+    .cot-metric.glass-card,
+    .g8-card.glass-card,
+    .g8-best-box.glass-card,
+    .cot-glass.glass-card { --card-lift: -3px; }
+
+    /* App layout: sidebar + content */
+    .app-layout {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .app-layout.sidebar-collapsed { grid-template-columns: var(--sidebar-w-collapsed) minmax(0, 1fr); }
+    .content-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+    .glass-sidebar {
+      position: sticky;
+      top: 92px;
+      max-height: calc(100vh - 108px);
+      overflow-y: auto;
+      overflow-x: hidden;
+      border-radius: 1.5rem;
+      padding: 14px;
+      background: var(--glass-bg-strong);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-sheen);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scrollbar-width: thin;
+      z-index: 5;
+    }
+
+    @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+      .glass-sidebar {
+        background: var(--glass-bg);
+        -webkit-backdrop-filter: blur(28px) saturate(170%);
+        backdrop-filter: blur(28px) saturate(170%);
+      }
+    }
+
+    .sidebar-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 4px 0;
+    }
+
+    .sidebar-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--stat-title);
+    }
+
+    .sidebar-live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--stat-up);
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18);
+    }
+
+    .sidebar-toggle {
+      width: 30px;
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg-soft);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: background-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
+    }
+
+    .sidebar-toggle:hover { background: var(--glass-bg-hover); color: var(--text-primary); }
+    .sidebar-toggle:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+    .sidebar-toggle svg { transition: transform 0.25s var(--ease-out); }
+    .sidebar-collapsed .sidebar-toggle svg { transform: rotate(180deg); }
+
+    .sidebar-list { display: flex; flex-direction: column; gap: 12px; }
+
+    /* StatsCard */
+    .stat-card {
+      padding: 1rem 1.1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      justify-content: flex-start;
+      color: var(--text-primary);
+      font: inherit;
+    }
+
+    .stat-card .stat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .stat-card .stat-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+
+    .stat-card .kpi-name {
+      font-size: 0.875rem;
+      font-weight: 500;
+      letter-spacing: 0;
+      text-transform: none;
+      color: var(--stat-title);
+    }
+
+    .stat-card.active .kpi-name { color: var(--text-primary); }
+
+    .stat-card .kpi-val {
+      font-size: 1.5rem;
+      font-weight: 700;
+      line-height: 1.2;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stat-card .delta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0;
+      background: transparent;
+      border-radius: 0;
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+
+    .stat-card .delta-pill.pos-pill { color: var(--stat-up); }
+    .stat-card .delta-pill.neg-pill { color: var(--stat-down); }
+    .stat-card .delta-pill.neu-pill { color: var(--text-muted); }
+
+    /* ArrowUpRight (lucide) drawn with CSS mask */
+    .stat-card .delta-pill.pos-pill::before,
+    .stat-card .delta-pill.neg-pill::before {
+      content: "";
+      width: 16px;
+      height: 16px;
+      flex: none;
+      background-color: currentColor;
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10'/%3E%3Cpath d='M7 17 17 7'/%3E%3C/svg%3E") center / contain no-repeat;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10'/%3E%3Cpath d='M7 17 17 7'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    .stat-card .delta-pill.neg-pill::before { transform: rotate(90deg); }
+
+    .stat-card .kpi-foot { font-size: 0.72rem; }
+
+    .stat-icon {
+      flex: none;
+      width: 44px;
+      height: 44px;
+      border-radius: 0.85rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      background: linear-gradient(135deg, var(--g1), var(--g2));
+      box-shadow: 0 8px 20px -6px var(--g2), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+
+    .stat-icon svg { width: 22px; height: 22px; }
+    .grad-gold { --g1: #F5C451; --g2: #B8860B; }
+    .grad-blue { --g1: #38BDF8; --g2: #2563EB; }
+    .grad-emerald { --g1: #34D399; --g2: #047857; }
+    .grad-indigo { --g1: #60A5FA; --g2: #1D4ED8; }
+    .grad-rose { --g1: #FB7185; --g2: #BE123C; }
+    .grad-cyan { --g1: #22D3EE; --g2: #0E7490; }
+
+    .stat-card.kpi-selectable { width: 100%; cursor: pointer; }
+    .stat-card.kpi-selectable:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+
+    .stat-card.kpi-selectable.active {
+      border-color: rgba(245, 196, 81, 0.55);
+      box-shadow: var(--glass-shadow), 0 0 0 1px rgba(245, 196, 81, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+
+    /* Collapsed (icon rail) mode - desktop only */
+    @media (min-width: 1181px) {
+      .sidebar-collapsed .glass-sidebar { padding: 12px 10px; }
+      .sidebar-collapsed .sidebar-title span:not(.sidebar-live-dot) { display: none; }
+      .sidebar-collapsed .sidebar-head { flex-direction: column; justify-content: center; }
+      .sidebar-collapsed .stat-card { padding: 10px 6px; align-items: center; text-align: center; gap: 6px; }
+      .sidebar-collapsed .stat-row { flex-direction: column-reverse; gap: 8px; }
+      .sidebar-collapsed .stat-text { align-items: center; }
+      .sidebar-collapsed .stat-card .kpi-val,
+      .sidebar-collapsed .stat-card .kpi-foot { display: none; }
+      .sidebar-collapsed .stat-card .kpi-name { font-size: 0.68rem; }
+      .sidebar-collapsed .stat-card.kpi-selectable.active .kpi-name::before { display: none; }
+      .sidebar-collapsed .stat-card .delta-pill { font-size: 0.7rem; gap: 2px; }
+      .sidebar-collapsed .stat-card .delta-pill::before { display: none; }
+    }
+
+    /* Tablet / mobile: sidebar becomes a glassy asset tray above content */
+    @media (max-width: 1180px) {
+      .app-layout,
+      .app-layout.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
+      .glass-sidebar { position: static; max-height: none; overflow: visible; border-radius: 1.25rem; }
+      .sidebar-toggle { display: none; }
+      .sidebar-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    }
+
+    @media (max-width: 640px) {
+      .sidebar-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .stat-card { padding: 12px; }
+      .stat-icon { width: 38px; height: 38px; border-radius: 0.75rem; }
+      .stat-icon svg { width: 18px; height: 18px; }
+      .stat-card .kpi-val { font-size: 1.2rem; }
+    }
+
+    @media (max-width: 760px) {
+      .glass-panel.glass-card { padding: 15px 16px; border-radius: var(--card-radius); }
+    }
+
+    /* Compact density for the desktop sidebar so all 6 assets fit in view */
+    @media (min-width: 1181px) {
+      .glass-sidebar { gap: 10px; padding: 12px; }
+      .sidebar-list { gap: 9px; }
+      .glass-sidebar .stat-card { padding: 0.7rem 0.95rem; gap: 6px; }
+      .glass-sidebar .stat-text { gap: 1px; }
+      .glass-sidebar .stat-card .kpi-val { font-size: 1.35rem; }
+      .glass-sidebar .stat-icon { width: 40px; height: 40px; }
+      .glass-sidebar .stat-icon svg { width: 20px; height: 20px; }
+      .sidebar-collapsed .glass-sidebar .stat-card { padding: 8px 4px; }
+      .sidebar-collapsed .glass-sidebar .stat-card .kpi-name { font-size: 0.6rem; letter-spacing: -0.01em; }
+      .sidebar-collapsed .glass-sidebar .stat-icon { width: 36px; height: 36px; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         transition-duration: 0.01ms !important;
@@ -1455,72 +1715,93 @@
       </select>
     </div>
 
-    <div id="warningBanner" class="warning-banner" role="alert">
-      <span id="warningText"></span>
-      <button type="button" id="dismissWarningBtn" class="glass-btn btn-sm">Ocultar</button>
-    </div>
-
-    <!-- INTERACTIVE 6-KPI STRIP -->
-    <section class="kpi-strip" aria-label="Cotizaciones en vivo y rendimiento real">
-      <button type="button" class="kpi-glass kpi-selectable active" data-asset="XAUUSD" aria-pressed="true">
-        <div class="kpi-top">
-          <span class="kpi-name">XAUUSD</span>
-          <span class="delta-pill neu-pill" id="kpi-xauusd-chg">--</span>
+    <!-- APP LAYOUT: GLASSY ASSET SIDEBAR + CONTENT -->
+    <div class="app-layout" id="appLayout">
+      <aside class="glass-sidebar" id="assetSidebar" aria-label="Cotizaciones en vivo y rendimiento real">
+        <div class="sidebar-head">
+          <span class="sidebar-title"><span class="sidebar-live-dot" aria-hidden="true"></span><span>Activos</span></span>
+          <button type="button" class="sidebar-toggle" id="sidebarToggleBtn" aria-expanded="true" aria-controls="assetSidebar" aria-label="Contraer barra lateral de activos" title="Contraer / expandir"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
         </div>
-        <div class="kpi-val gold" id="kpi-xauusd">--</div>
-        <div class="kpi-foot" id="src-xauusd">Spot · CFTC 088691</div>
-      </button>
-
-      <button type="button" class="kpi-glass kpi-selectable" data-asset="USTECH100" aria-pressed="false">
-        <div class="kpi-top">
-          <span class="kpi-name">USTECH100</span>
-          <span class="delta-pill neu-pill" id="kpi-ustech100-chg">--</span>
+        <div class="sidebar-list">
+        <button type="button" class="kpi-glass glass-card stat-card kpi-selectable active" data-asset="XAUUSD" aria-pressed="true" title="XAUUSD">
+          <span class="stat-row">
+            <span class="stat-text">
+              <span class="kpi-name">XAUUSD</span>
+              <span class="kpi-val gold" id="kpi-xauusd">--</span>
+              <span class="delta-pill neu-pill" id="kpi-xauusd-chg">--</span>
+            </span>
+            <span class="stat-icon grad-gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg></span>
+          </span>
+          <span class="kpi-foot" id="src-xauusd">Spot · CFTC 088691</span>
+        </button>
+        <button type="button" class="kpi-glass glass-card stat-card kpi-selectable" data-asset="USTECH100" aria-pressed="false" title="USTECH100">
+          <span class="stat-row">
+            <span class="stat-text">
+              <span class="kpi-name">USTECH100</span>
+              <span class="kpi-val" id="kpi-ustech100">--</span>
+              <span class="delta-pill neu-pill" id="kpi-ustech100-chg">--</span>
+            </span>
+            <span class="stat-icon grad-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></svg></span>
+          </span>
+          <span class="kpi-foot" id="src-ustech100">NQ=F · 209742</span>
+        </button>
+        <button type="button" class="kpi-glass glass-card stat-card kpi-selectable" data-asset="DXY" aria-pressed="false" title="DXY">
+          <span class="stat-row">
+            <span class="stat-text">
+              <span class="kpi-name">DXY</span>
+              <span class="kpi-val" id="kpi-dxy">--</span>
+              <span class="delta-pill neu-pill" id="kpi-dxy-chg">--</span>
+            </span>
+            <span class="stat-icon grad-emerald"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" x2="12" y1="2" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
+          </span>
+          <span class="kpi-foot" id="src-dxy">DX-Y.NYB · 098662</span>
+        </button>
+        <button type="button" class="kpi-glass glass-card stat-card kpi-selectable" data-asset="EURUSD" aria-pressed="false" title="EURUSD">
+          <span class="stat-row">
+            <span class="stat-text">
+              <span class="kpi-name">EURUSD</span>
+              <span class="kpi-val" id="kpi-eurusd">--</span>
+              <span class="delta-pill neu-pill" id="kpi-eurusd-chg">--</span>
+            </span>
+            <span class="stat-icon grad-indigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12"/><path d="M4 14h9"/><path d="M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2"/></svg></span>
+          </span>
+          <span class="kpi-foot" id="src-eurusd">EURUSD=X · 099741</span>
+        </button>
+        <button type="button" class="kpi-glass glass-card stat-card kpi-selectable" data-asset="USDJPY" aria-pressed="false" title="USDJPY">
+          <span class="stat-row">
+            <span class="stat-text">
+              <span class="kpi-name">USDJPY</span>
+              <span class="kpi-val" id="kpi-usdjpy">--</span>
+              <span class="delta-pill neu-pill" id="kpi-usdjpy-chg">--</span>
+            </span>
+            <span class="stat-icon grad-rose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9.5V21m0-11.5L6 3m6 6.5L18 3"/><path d="M6 15h12"/><path d="M6 11h12"/></svg></span>
+          </span>
+          <span class="kpi-foot" id="src-usdjpy">USDJPY=X · 097741</span>
+        </button>
+        <article class="kpi-glass glass-card stat-card" aria-label="Tasa real DFII10">
+          <div class="stat-row">
+            <div class="stat-text">
+              <span class="kpi-name">DFII10</span>
+              <div class="kpi-val cyan" id="kpi-real">--</div>
+              <span class="delta-pill neu-pill" id="kpi-real-z">Z --</span>
+            </div>
+            <div class="stat-icon grad-cyan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg></div>
+          </div>
+          <div class="kpi-foot tabular">US10Y <span id="kpi-us10y">--</span> · <span id="kpi-breakeven">BE --</span></div>
+        </article>
         </div>
-        <div class="kpi-val" id="kpi-ustech100">--</div>
-        <div class="kpi-foot" id="src-ustech100">NQ=F · 209742</div>
-      </button>
+      </aside>
 
-      <button type="button" class="kpi-glass kpi-selectable" data-asset="DXY" aria-pressed="false">
-        <div class="kpi-top">
-          <span class="kpi-name">DXY</span>
-          <span class="delta-pill neu-pill" id="kpi-dxy-chg">--</span>
+      <div class="content-col">
+        <div id="warningBanner" class="warning-banner" role="alert">
+          <span id="warningText"></span>
+          <button type="button" id="dismissWarningBtn" class="glass-btn btn-sm">Ocultar</button>
         </div>
-        <div class="kpi-val" id="kpi-dxy">--</div>
-        <div class="kpi-foot" id="src-dxy">DX-Y.NYB · 098662</div>
-      </button>
-
-      <button type="button" class="kpi-glass kpi-selectable" data-asset="EURUSD" aria-pressed="false">
-        <div class="kpi-top">
-          <span class="kpi-name">EURUSD</span>
-          <span class="delta-pill neu-pill" id="kpi-eurusd-chg">--</span>
-        </div>
-        <div class="kpi-val" id="kpi-eurusd">--</div>
-        <div class="kpi-foot" id="src-eurusd">EURUSD=X · 099741</div>
-      </button>
-
-      <button type="button" class="kpi-glass kpi-selectable" data-asset="USDJPY" aria-pressed="false">
-        <div class="kpi-top">
-          <span class="kpi-name">USDJPY</span>
-          <span class="delta-pill neu-pill" id="kpi-usdjpy-chg">--</span>
-        </div>
-        <div class="kpi-val" id="kpi-usdjpy">--</div>
-        <div class="kpi-foot" id="src-usdjpy">USDJPY=X · 097741</div>
-      </button>
-
-      <article class="kpi-glass">
-        <div class="kpi-top">
-          <span class="kpi-name">DFII10</span>
-          <span class="delta-pill neu-pill" id="kpi-real-z">Z --</span>
-        </div>
-        <div class="kpi-val cyan" id="kpi-real">--</div>
-        <div class="kpi-foot tabular">US10Y <span id="kpi-us10y">--</span> · <span id="kpi-breakeven">BE --</span></div>
-      </article>
-    </section>
 
     <main>
       <!-- TAB 1: MERCADOS -->
       <section id="panel-markets" class="tab-panel" role="tabpanel" aria-labelledby="tab-markets">
-        <div class="glass-panel">
+        <div class="glass-card glass-panel">
           <div class="panel-head">
             <div class="panel-title-wrap">
               <h2 class="panel-title" id="mainChartTitle">XAUUSD vs. Rendimiento Real 10Y (DFII10)</h2>
@@ -1548,7 +1829,7 @@
         </div>
 
         <div class="bento-grid">
-          <div class="glass-panel span-7">
+          <div class="glass-card glass-panel span-7">
             <div class="panel-head">
               <div class="panel-title-wrap">
                 <h2 class="panel-title" id="divChartTitle">Divergencia Institucional (Z-Score 20d · ±1.5σ)</h2>
@@ -1559,7 +1840,7 @@
             <div id="divChart" class="chart-box"></div>
           </div>
 
-          <div class="glass-panel span-5">
+          <div class="glass-card glass-panel span-5">
             <div class="panel-head">
               <div class="panel-title-wrap">
                 <h2 class="panel-title">Pulso de Sesión &amp; Señales Live</h2>
@@ -1580,7 +1861,7 @@
           </div>
         </div>
 
-        <div class="glass-panel" id="g8Panel">
+        <div class="glass-card glass-panel" id="g8Panel">
           <div class="panel-head">
             <div class="panel-title-wrap">
               <h2 class="panel-title">Semáforo Fundamental G8 · Correlaciones &amp; Mejor Par del Día</h2>
@@ -1599,7 +1880,7 @@
       <section id="panel-cot" class="tab-panel" role="tabpanel" aria-labelledby="tab-cot" hidden>
         <div id="cotMatrix" class="cot-matrix"></div>
 
-        <div class="glass-panel" id="cotPanel">
+        <div class="glass-card glass-panel" id="cotPanel">
           <div class="panel-head">
             <div class="panel-title-wrap">
               <h2 class="panel-title">Posicionamiento CFTC COT · Percentiles Históricos 52 Semanas</h2>
@@ -1613,12 +1894,12 @@
           </div>
 
           <div id="cotDetailStrip" class="cot-strip">
-            <div class="cot-metric"><span>Contrato / Reporte</span><strong id="cotMetaName">--</strong></div>
-            <div class="cot-metric"><span>Fecha Corte CFTC</span><strong id="cotMetaDate">--</strong></div>
-            <div class="cot-metric"><span>Largos / Cortos</span><strong id="cotMetaLS">--</strong></div>
-            <div class="cot-metric"><span>Open Interest</span><strong id="cotMetaOI">--</strong></div>
-            <div class="cot-metric"><span>Percentil 52s / Índice</span><strong id="cotMetaPctl">--</strong></div>
-            <div class="cot-metric"><span>Rango 52 Semanas</span><strong id="cotMetaRange">--</strong></div>
+            <div class="glass-card cot-metric"><span>Contrato / Reporte</span><strong id="cotMetaName">--</strong></div>
+            <div class="glass-card cot-metric"><span>Fecha Corte CFTC</span><strong id="cotMetaDate">--</strong></div>
+            <div class="glass-card cot-metric"><span>Largos / Cortos</span><strong id="cotMetaLS">--</strong></div>
+            <div class="glass-card cot-metric"><span>Open Interest</span><strong id="cotMetaOI">--</strong></div>
+            <div class="glass-card cot-metric"><span>Percentil 52s / Índice</span><strong id="cotMetaPctl">--</strong></div>
+            <div class="glass-card cot-metric"><span>Rango 52 Semanas</span><strong id="cotMetaRange">--</strong></div>
           </div>
 
           <div id="cotChart" class="chart-box"></div>
@@ -1629,7 +1910,7 @@
       <section id="panel-preny" class="tab-panel" role="tabpanel" aria-labelledby="tab-preny" hidden>
         <div id="nySessionSection" class="preny-grid">
           <!-- LEFT COLUMN: WEEKLY BIAS + CHECKLIST + THESIS -->
-          <div class="glass-panel">
+          <div class="glass-card glass-panel">
             <div class="panel-head">
               <div class="panel-title-wrap">
                 <h2 class="panel-title">Sesgo Semanal &amp; Checklist Macro (<span id="isoWeekBadge" class="tabular">--</span>)</h2>
@@ -1669,7 +1950,7 @@
           </div>
 
           <!-- RIGHT COLUMN: FILTRO DIARIO PRE-NY + AUTO ALERTS + MANUAL LOG -->
-          <div class="glass-panel">
+          <div class="glass-card glass-panel">
             <div class="panel-head">
               <div class="panel-title-wrap">
                 <h2 class="panel-title">Filtro Diario Pre-NY · <span id="nyTodayBadge" class="tabular">--</span></h2>
@@ -1737,6 +2018,8 @@
         </div>
       </section>
     </main>
+      </div>
+    </div>
   </div>
 
   <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
@@ -2734,7 +3017,7 @@
         // 1) Mejor Par del Día + Alternativa + Top 3
         if (bestPair && bestPair.pair) {
           const wrap = document.createElement('div');
-          wrap.className = 'g8-best-box';
+          wrap.className = 'glass-card g8-best-box';
 
           const top = document.createElement('div');
           top.className = 'g8-best-top';
@@ -2801,7 +3084,7 @@
           const power = info.strength_power_pct != null ? Number(info.strength_power_pct) : 50;
 
           const card = document.createElement('div');
-          card.className = 'g8-card';
+          card.className = 'glass-card g8-card';
 
           const head = document.createElement('div');
           head.className = 'g8-card-head';
@@ -2965,7 +3248,7 @@
           const item = cotSummaryMap[assetKey] || {};
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = `cot-glass${assetKey === selectedAsset ? ' active' : ''}`;
+          btn.className = `glass-card cot-glass${assetKey === selectedAsset ? ' active' : ''}`;
           btn.dataset.asset = assetKey;
           btn.setAttribute('aria-pressed', String(assetKey === selectedAsset));
 
@@ -3388,6 +3671,26 @@
             }
           });
         });
+
+        // Glassy asset sidebar: collapse / expand (persisted)
+        const appLayout = document.getElementById('appLayout');
+        const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
+        const SIDEBAR_KEY = 'macro_terminal_fx_sidebar_v1';
+        const applySidebarState = (collapsed) => {
+          if (!appLayout || !sidebarToggleBtn) return;
+          appLayout.classList.toggle('sidebar-collapsed', collapsed);
+          sidebarToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+          const label = collapsed ? 'Expandir barra lateral de activos' : 'Contraer barra lateral de activos';
+          sidebarToggleBtn.setAttribute('aria-label', label);
+        };
+        try { applySidebarState(localStorage.getItem(SIDEBAR_KEY) === 'collapsed'); } catch (e) { /* storage unavailable */ }
+        if (sidebarToggleBtn) {
+          sidebarToggleBtn.addEventListener('click', () => {
+            const collapsed = !appLayout.classList.contains('sidebar-collapsed');
+            applySidebarState(collapsed);
+            try { localStorage.setItem(SIDEBAR_KEY, collapsed ? 'collapsed' : 'expanded'); } catch (e) { /* ignore */ }
+          });
+        }
 
         document.querySelectorAll('.kpi-selectable').forEach(btn => {
           btn.addEventListener('click', () => selectAsset(btn.dataset.asset));
