@@ -1,0 +1,1663 @@
+{
+  "status": "OK",
+  "mode": "session",
+  "risk_profile": "Moderado",
+  "generated_at": "2026-12-25T13:31:38.224016+00:00",
+  "session_context": {
+    "session": "NY",
+    "session_label": "Pre/Apertura Nueva York (08:30 America/New_York)",
+    "utc": "2026-12-25 13:31 UTC",
+    "ny_time": "2026-12-25 08:31 EST",
+    "london_time": "2026-12-25 13:31 GMT",
+    "caracas_time": "2026-12-25 09:31 VET",
+    "in_asia_window": false,
+    "in_london_window": false,
+    "in_ny_window": true
+  },
+  "macro_context": {
+    "real_yield_10y": 2.86,
+    "breakeven_10y": 2.17,
+    "real_yield_z": 0.44,
+    "fred_mode": "JSON API Oficial"
+  },
+  "cot_map": {
+    "XAUUSD": {
+      "asset": "XAUUSD",
+      "code": "088691",
+      "label": "XAUUSD",
+      "spot_symbol": "XAUUSD (Spot / GC=F)",
+      "dataset": "72hh-3qpy",
+      "trader_group": "Managed Money",
+      "secondary_label": "Prod/Merc",
+      "inverse_to_spot": false,
+      "inverse_note": null,
+      "report_date": "2026-12-21",
+      "weeks_available": 120,
+      "window_weeks": 52,
+      "long": 129294,
+      "short": 23643,
+      "net": 105651,
+      "wow_change": -1259,
+      "secondary_net": -851,
+      "open_interest": 370718,
+      "net_pct_oi": 28.5,
+      "percentile_52w": 48.1,
+      "cot_index_52w": 28.9,
+      "min_52w": 89752,
+      "max_52w": 144747,
+      "regime": "NEUTRAL",
+      "regime_label": "Neutro",
+      "market_name": "GOLD - COMMODITY EXCHANGE INC."
+    },
+    "USTECH100": {
+      "asset": "USTECH100",
+      "code": "209742",
+      "label": "USTECH100",
+      "spot_symbol": "USTECH100 (NQ=F / ^NDX)",
+      "dataset": "gpe5-46if",
+      "trader_group": "Leveraged Funds",
+      "secondary_label": "Asset Managers",
+      "inverse_to_spot": false,
+      "inverse_note": null,
+      "report_date": "2026-12-21",
+      "weeks_available": 120,
+      "window_weeks": 52,
+      "long": 48354,
+      "short": 58311,
+      "net": -9957,
+      "wow_change": -16523,
+      "secondary_net": 72801,
+      "open_interest": 259330,
+      "net_pct_oi": -3.84,
+      "percentile_52w": 78.8,
+      "cot_index_52w": 76.8,
+      "min_52w": -89125,
+      "max_52w": 13967,
+      "regime": "BULLISH",
+      "regime_label": "Alcista",
+      "market_name": "NASDAQ MINI - CHICAGO MERCANTILE EXCHANGE"
+    }
+  },
+  "g8_report": {
+    "generated_at": "2026-12-25 13:31 UTC",
+    "currencies": {
+      "USD": {
+        "currency": "USD",
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 4,
+        "net_score": 0,
+        "bias": "BAJISTA",
+        "events": [
+          {
+            "title": "Core PCE Price Index m/m",
+            "impact": "HIGH",
+            "icon": "🔥",
+            "status": "neutral",
+            "emoji": "⚪",
+            "actual": "[Pendiente]",
+            "reference": "0.2%",
+            "timestamp": "2026-12-23T13:30:00+00:00",
+            "caracas_time": "23/12 09:30"
+          },
+          {
+            "title": "Final GDP q/q",
+            "impact": "HIGH",
+            "icon": "🔥",
+            "status": "neutral",
+            "emoji": "⚪",
+            "actual": "[Pendiente]",
+            "reference": "4.3%",
+            "timestamp": "2026-12-23T13:30:00+00:00",
+            "caracas_time": "23/12 09:30"
+          },
+          {
+            "title": "Final GDP Price Index q/q",
+            "impact": "MEDIUM",
+            "icon": "⚡",
+            "status": "neutral",
+            "emoji": "⚪",
+            "actual": "[Pendiente]",
+            "reference": "1.9%",
+            "timestamp": "2026-12-23T13:30:00+00:00",
+            "caracas_time": "23/12 09:30"
+          },
+          {
+            "title": "CB Consumer Confidence",
+            "impact": "MEDIUM",
+            "icon": "⚡",
+            "status": "neutral",
+            "emoji": "⚪",
+            "actual": "[Pendiente]",
+            "reference": "101.6",
+            "timestamp": "2026-12-22T15:00:00+00:00",
+            "caracas_time": "22/12 11:00"
+          }
+        ],
+        "bias_source": "fx_strength",
+        "strength_1d_pct": -0.31,
+        "strength_5d_pct": -0.45,
+        "strength_power_pct": 0.0,
+        "top_inverse_corr": {
+          "currency": "NZD",
+          "corr_pct": -84.3
+        },
+        "top_positive_corr": {
+          "currency": "JPY",
+          "corr_pct": 73.0
+        }
+      },
+      "EUR": {
+        "currency": "EUR",
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 0,
+        "net_score": 0,
+        "bias": "ALCISTA",
+        "events": [],
+        "bias_source": "fx_strength",
+        "strength_1d_pct": 0.13,
+        "strength_5d_pct": -0.61,
+        "strength_power_pct": 71.3,
+        "top_inverse_corr": {
+          "currency": "CAD",
+          "corr_pct": -42.4
+        },
+        "top_positive_corr": {
+          "currency": "CHF",
+          "corr_pct": 32.2
+        }
+      },
+      "GBP": {
+        "currency": "GBP",
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 0,
+        "net_score": 0,
+        "bias": "NEUTRO",
+        "events": [],
+        "bias_source": "fx_strength",
+        "strength_1d_pct": 0.06,
+        "strength_5d_pct": -0.46,
+        "strength_power_pct": 59.8,
+        "top_inverse_corr": {
+          "currency": "CHF",
+          "corr_pct": -30.3
+        },
+        "top_positive_corr": {
+          "currency": "NZD",
+          "corr_pct": 14.7
+        }
+      },
+      "JPY": {
+        "currency": "JPY",
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 2,
+        "net_score": 0,
+        "bias": "BAJISTA",
+        "events": [
+          {
+            "title": "Tokyo Core CPI y/y",
+            "impact": "MEDIUM",
+            "icon": "⚡",
+            "status": "neutral",
+            "emoji": "⚪",
+            "actual": "[Pendiente]",
+            "reference": "3.2%",
+            "timestamp": "2026-12-24T23:30:00+00:00",
+            "caracas_time": "24/12 19:30"
+          },
+          {
+            "title": "BOJ Gov Ueda Speaks",
+            "impact": "HIGH",
+            "icon": "🔥",
+            "status": "neutral",
+            "emoji": "⚪",
+            "actual": "[Pendiente]",
+            "reference": "---",
+            "timestamp": "2026-12-24T03:44:00+00:00",
+            "caracas_time": "23/12 23:44"
+          }
+        ],
+        "bias_source": "fx_strength",
+        "strength_1d_pct": -0.3,
+        "strength_5d_pct": -0.67,
+        "strength_power_pct": 1.0,
+        "top_inverse_corr": {
+          "currency": "AUD",
+          "corr_pct": -74.4
+        },
+        "top_positive_corr": {
+          "currency": "USD",
+          "corr_pct": 73.0
+        }
+      },
+      "CAD": {
+        "currency": "CAD",
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 1,
+        "net_score": 0,
+        "bias": "BAJISTA",
+        "events": [
+          {
+            "title": "GDP m/m",
+            "impact": "HIGH",
+            "icon": "🔥",
+            "status": "neutral",
+            "emoji": "⚪",
+            "actual": "[Pendiente]",
+            "reference": "0.2%",
+            "timestamp": "2026-12-23T13:30:00+00:00",
+            "caracas_time": "23/12 09:30"
+          }
+        ],
+        "bias_source": "fx_strength",
+        "strength_1d_pct": -0.1,
+        "strength_5d_pct": 0.32,
+        "strength_power_pct": 33.7,
+        "top_inverse_corr": {
+          "currency": "CHF",
+          "corr_pct": -60.0
+        },
+        "top_positive_corr": {
+          "currency": "USD",
+          "corr_pct": 45.8
+        }
+      },
+      "CHF": {
+        "currency": "CHF",
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 0,
+        "net_score": 0,
+        "bias": "ALCISTA",
+        "events": [],
+        "bias_source": "fx_strength",
+        "strength_1d_pct": 0.27,
+        "strength_5d_pct": 0.3,
+        "strength_power_pct": 94.1,
+        "top_inverse_corr": {
+          "currency": "CAD",
+          "corr_pct": -60.0
+        },
+        "top_positive_corr": {
+          "currency": "EUR",
+          "corr_pct": 32.2
+        }
+      },
+      "AUD": {
+        "currency": "AUD",
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 0,
+        "net_score": 0,
+        "bias": "ALCISTA",
+        "events": [],
+        "bias_source": "fx_strength",
+        "strength_1d_pct": 0.09,
+        "strength_5d_pct": 0.95,
+        "strength_power_pct": 64.7,
+        "top_inverse_corr": {
+          "currency": "JPY",
+          "corr_pct": -74.4
+        },
+        "top_positive_corr": {
+          "currency": "NZD",
+          "corr_pct": 50.3
+        }
+      },
+      "NZD": {
+        "currency": "NZD",
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 0,
+        "net_score": 0,
+        "bias": "ALCISTA",
+        "events": [],
+        "bias_source": "fx_strength",
+        "strength_1d_pct": 0.16,
+        "strength_5d_pct": 0.64,
+        "strength_power_pct": 76.2,
+        "top_inverse_corr": {
+          "currency": "USD",
+          "corr_pct": -84.3
+        },
+        "top_positive_corr": {
+          "currency": "AUD",
+          "corr_pct": 50.3
+        }
+      }
+    },
+    "ranking": [
+      {
+        "currency": "CHF",
+        "bias": "ALCISTA",
+        "net_score": 0,
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 0,
+        "strength_1d_pct": 0.27,
+        "strength_5d_pct": 0.3,
+        "strength_power_pct": 94.1
+      },
+      {
+        "currency": "NZD",
+        "bias": "ALCISTA",
+        "net_score": 0,
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 0,
+        "strength_1d_pct": 0.16,
+        "strength_5d_pct": 0.64,
+        "strength_power_pct": 76.2
+      },
+      {
+        "currency": "EUR",
+        "bias": "ALCISTA",
+        "net_score": 0,
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 0,
+        "strength_1d_pct": 0.13,
+        "strength_5d_pct": -0.61,
+        "strength_power_pct": 71.3
+      },
+      {
+        "currency": "AUD",
+        "bias": "ALCISTA",
+        "net_score": 0,
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 0,
+        "strength_1d_pct": 0.09,
+        "strength_5d_pct": 0.95,
+        "strength_power_pct": 64.7
+      },
+      {
+        "currency": "GBP",
+        "bias": "NEUTRO",
+        "net_score": 0,
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 0,
+        "strength_1d_pct": 0.06,
+        "strength_5d_pct": -0.46,
+        "strength_power_pct": 59.8
+      },
+      {
+        "currency": "CAD",
+        "bias": "BAJISTA",
+        "net_score": 0,
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 1,
+        "strength_1d_pct": -0.1,
+        "strength_5d_pct": 0.32,
+        "strength_power_pct": 33.7
+      },
+      {
+        "currency": "JPY",
+        "bias": "BAJISTA",
+        "net_score": 0,
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 2,
+        "strength_1d_pct": -0.3,
+        "strength_5d_pct": -0.67,
+        "strength_power_pct": 1.0
+      },
+      {
+        "currency": "USD",
+        "bias": "BAJISTA",
+        "net_score": 0,
+        "alcista": 0,
+        "bajista": 0,
+        "neutral": 4,
+        "strength_1d_pct": -0.31,
+        "strength_5d_pct": -0.45,
+        "strength_power_pct": 0.0
+      }
+    ],
+    "upcoming_high_impact": [],
+    "total_released": 7,
+    "total_upcoming_high": 0,
+    "fx_market_available": true,
+    "fx_as_of": "2026-12-25",
+    "fx_source": "Yahoo FX G8",
+    "correlations": {
+      "window_days": 20,
+      "matrix": {
+        "USD": {
+          "USD": 100.0,
+          "EUR": -36.6,
+          "GBP": -2.5,
+          "JPY": 73.0,
+          "CAD": 45.8,
+          "CHF": -58.0,
+          "AUD": -58.7,
+          "NZD": -84.3
+        },
+        "EUR": {
+          "USD": -36.6,
+          "EUR": 100.0,
+          "GBP": 14.3,
+          "JPY": -21.2,
+          "CAD": -42.4,
+          "CHF": 32.2,
+          "AUD": -21.7,
+          "NZD": 21.8
+        },
+        "GBP": {
+          "USD": -2.5,
+          "EUR": 14.3,
+          "GBP": 100.0,
+          "JPY": -25.2,
+          "CAD": -2.1,
+          "CHF": -30.3,
+          "AUD": -16.7,
+          "NZD": 14.7
+        },
+        "JPY": {
+          "USD": 73.0,
+          "EUR": -21.2,
+          "GBP": -25.2,
+          "JPY": 100.0,
+          "CAD": 28.0,
+          "CHF": -21.1,
+          "AUD": -74.4,
+          "NZD": -74.0
+        },
+        "CAD": {
+          "USD": 45.8,
+          "EUR": -42.4,
+          "GBP": -2.1,
+          "JPY": 28.0,
+          "CAD": 100.0,
+          "CHF": -60.0,
+          "AUD": -25.1,
+          "NZD": -47.7
+        },
+        "CHF": {
+          "USD": -58.0,
+          "EUR": 32.2,
+          "GBP": -30.3,
+          "JPY": -21.1,
+          "CAD": -60.0,
+          "CHF": 100.0,
+          "AUD": 19.0,
+          "NZD": 30.3
+        },
+        "AUD": {
+          "USD": -58.7,
+          "EUR": -21.7,
+          "GBP": -16.7,
+          "JPY": -74.4,
+          "CAD": -25.1,
+          "CHF": 19.0,
+          "AUD": 100.0,
+          "NZD": 50.3
+        },
+        "NZD": {
+          "USD": -84.3,
+          "EUR": 21.8,
+          "GBP": 14.7,
+          "JPY": -74.0,
+          "CAD": -47.7,
+          "CHF": 30.3,
+          "AUD": 50.3,
+          "NZD": 100.0
+        }
+      },
+      "strongest_negative": [
+        {
+          "pair": "USD↔NZD",
+          "currencies": [
+            "USD",
+            "NZD"
+          ],
+          "corr_pct": -84.3
+        },
+        {
+          "pair": "JPY↔AUD",
+          "currencies": [
+            "JPY",
+            "AUD"
+          ],
+          "corr_pct": -74.4
+        },
+        {
+          "pair": "JPY↔NZD",
+          "currencies": [
+            "JPY",
+            "NZD"
+          ],
+          "corr_pct": -74.0
+        }
+      ],
+      "strongest_positive": [
+        {
+          "pair": "USD↔JPY",
+          "currencies": [
+            "USD",
+            "JPY"
+          ],
+          "corr_pct": 73.0
+        },
+        {
+          "pair": "AUD↔NZD",
+          "currencies": [
+            "AUD",
+            "NZD"
+          ],
+          "corr_pct": 50.3
+        },
+        {
+          "pair": "USD↔CAD",
+          "currencies": [
+            "USD",
+            "CAD"
+          ],
+          "corr_pct": 45.8
+        }
+      ],
+      "top_inverse_by_currency": {
+        "USD": {
+          "currency": "NZD",
+          "corr_pct": -84.3
+        },
+        "EUR": {
+          "currency": "CAD",
+          "corr_pct": -42.4
+        },
+        "GBP": {
+          "currency": "CHF",
+          "corr_pct": -30.3
+        },
+        "JPY": {
+          "currency": "AUD",
+          "corr_pct": -74.4
+        },
+        "CAD": {
+          "currency": "CHF",
+          "corr_pct": -60.0
+        },
+        "CHF": {
+          "currency": "CAD",
+          "corr_pct": -60.0
+        },
+        "AUD": {
+          "currency": "JPY",
+          "corr_pct": -74.4
+        },
+        "NZD": {
+          "currency": "USD",
+          "corr_pct": -84.3
+        }
+      },
+      "top_positive_by_currency": {
+        "USD": {
+          "currency": "JPY",
+          "corr_pct": 73.0
+        },
+        "EUR": {
+          "currency": "CHF",
+          "corr_pct": 32.2
+        },
+        "GBP": {
+          "currency": "NZD",
+          "corr_pct": 14.7
+        },
+        "JPY": {
+          "currency": "USD",
+          "corr_pct": 73.0
+        },
+        "CAD": {
+          "currency": "USD",
+          "corr_pct": 45.8
+        },
+        "CHF": {
+          "currency": "EUR",
+          "corr_pct": 32.2
+        },
+        "AUD": {
+          "currency": "NZD",
+          "corr_pct": 50.3
+        },
+        "NZD": {
+          "currency": "AUD",
+          "corr_pct": 50.3
+        }
+      }
+    },
+    "pair_recommendations": {
+      "best_pair": {
+        "pair": "NZDUSD",
+        "base": "NZD",
+        "quote": "USD",
+        "action": "COMPRA",
+        "confidence_pct": 60.2,
+        "price": 0.5399,
+        "change_1d_pct": 0.4,
+        "change_5d_pct": 0.96,
+        "strength_spread_1d_pct": 0.47,
+        "strength_spread_5d_pct": 1.09,
+        "currency_corr_pct": -84.3,
+        "fund_diff": 0,
+        "imminent_news_risk": false,
+        "rationale": "NZD +0.16% vs USD -0.31% · Spread +0.47% · Corr 20d -84% · 5D alineado"
+      },
+      "best_buy": {
+        "pair": "NZDUSD",
+        "base": "NZD",
+        "quote": "USD",
+        "action": "COMPRA",
+        "confidence_pct": 60.2,
+        "price": 0.5399,
+        "change_1d_pct": 0.4,
+        "change_5d_pct": 0.96,
+        "strength_spread_1d_pct": 0.47,
+        "strength_spread_5d_pct": 1.09,
+        "currency_corr_pct": -84.3,
+        "fund_diff": 0,
+        "imminent_news_risk": false,
+        "rationale": "NZD +0.16% vs USD -0.31% · Spread +0.47% · Corr 20d -84% · 5D alineado"
+      },
+      "best_sell": {
+        "pair": "USDCHF",
+        "base": "USD",
+        "quote": "CHF",
+        "action": "VENTA",
+        "confidence_pct": 58.6,
+        "price": 0.8611,
+        "change_1d_pct": -0.5,
+        "change_5d_pct": -0.66,
+        "strength_spread_1d_pct": -0.58,
+        "strength_spread_5d_pct": -0.75,
+        "currency_corr_pct": -58.0,
+        "fund_diff": 0,
+        "imminent_news_risk": false,
+        "rationale": "USD -0.31% vs CHF +0.27% · Spread -0.58% · Corr 20d -58% · 5D alineado"
+      },
+      "top_pairs": [
+        {
+          "pair": "NZDUSD",
+          "base": "NZD",
+          "quote": "USD",
+          "action": "COMPRA",
+          "confidence_pct": 60.2,
+          "price": 0.5399,
+          "change_1d_pct": 0.4,
+          "change_5d_pct": 0.96,
+          "strength_spread_1d_pct": 0.47,
+          "strength_spread_5d_pct": 1.09,
+          "currency_corr_pct": -84.3,
+          "fund_diff": 0,
+          "imminent_news_risk": false,
+          "rationale": "NZD +0.16% vs USD -0.31% · Spread +0.47% · Corr 20d -84% · 5D alineado"
+        },
+        {
+          "pair": "USDCHF",
+          "base": "USD",
+          "quote": "CHF",
+          "action": "VENTA",
+          "confidence_pct": 58.6,
+          "price": 0.8611,
+          "change_1d_pct": -0.5,
+          "change_5d_pct": -0.66,
+          "strength_spread_1d_pct": -0.58,
+          "strength_spread_5d_pct": -0.75,
+          "currency_corr_pct": -58.0,
+          "fund_diff": 0,
+          "imminent_news_risk": false,
+          "rationale": "USD -0.31% vs CHF +0.27% · Spread -0.58% · Corr 20d -58% · 5D alineado"
+        },
+        {
+          "pair": "NZDJPY",
+          "base": "NZD",
+          "quote": "JPY",
+          "action": "COMPRA",
+          "confidence_pct": 57.2,
+          "price": 87.356,
+          "change_1d_pct": 0.4,
+          "change_5d_pct": 1.15,
+          "strength_spread_1d_pct": 0.46,
+          "strength_spread_5d_pct": 1.31,
+          "currency_corr_pct": -74.0,
+          "fund_diff": 0,
+          "imminent_news_risk": false,
+          "rationale": "NZD +0.16% vs JPY -0.30% · Spread +0.46% · Corr 20d -74% · 5D alineado"
+        },
+        {
+          "pair": "AUDJPY",
+          "base": "AUD",
+          "quote": "JPY",
+          "action": "COMPRA",
+          "confidence_pct": 54.2,
+          "price": 105.586,
+          "change_1d_pct": 0.34,
+          "change_5d_pct": 1.43,
+          "strength_spread_1d_pct": 0.39,
+          "strength_spread_5d_pct": 1.62,
+          "currency_corr_pct": -74.4,
+          "fund_diff": 0,
+          "imminent_news_risk": false,
+          "rationale": "AUD +0.09% vs JPY -0.30% · Spread +0.39% · Corr 20d -74% · 5D alineado"
+        },
+        {
+          "pair": "AUDUSD",
+          "base": "AUD",
+          "quote": "USD",
+          "action": "COMPRA",
+          "confidence_pct": 50.7,
+          "price": 0.65257,
+          "change_1d_pct": 0.35,
+          "change_5d_pct": 1.24,
+          "strength_spread_1d_pct": 0.4,
+          "strength_spread_5d_pct": 1.4,
+          "currency_corr_pct": -58.7,
+          "fund_diff": 0,
+          "imminent_news_risk": false,
+          "rationale": "AUD +0.09% vs USD -0.31% · Spread +0.40% · Corr 20d -59% · 5D alineado"
+        }
+      ],
+      "total_evaluated": 28
+    }
+  },
+  "watchlist": [
+    "XAUUSD",
+    "USTECH100"
+  ],
+  "assets": [
+    {
+      "symbol": "XAUUSD",
+      "price": 3639.69,
+      "change_pct": 0.08,
+      "timestamp": "2026-12-25 13:15 UTC",
+      "verdict": "ESPERAR",
+      "direction": "NEUTRO",
+      "entry_model": "ESPERAR",
+      "risk_pct": 0.0,
+      "risk_profile": "Moderado",
+      "trend_mode": "NEUTRO",
+      "confluence": {
+        "score": 15,
+        "stars": "★☆☆☆☆",
+        "factors": [
+          "Fase 0 + HTF BAJISTA (+20)",
+          "Precio en nodo de liquidez (+5)",
+          "Zona TR PREMIUM (+5)",
+          "Conflicto jerarquía HTF (-25)"
+        ]
+      },
+      "rsi_h4": {
+        "value": 53.4,
+        "state": "Saludable"
+      },
+      "macro_cot": {
+        "dfii10": 2.86,
+        "real_yield_z": 0.44,
+        "macro_bias": "NEUTRO",
+        "cot_net": 105651,
+        "cot_pctl_52w": 48.1,
+        "cot_regime": "NEUTRAL",
+        "cot_bias": "NEUTRO"
+      },
+      "fundamental": {
+        "bias": "ALCISTA",
+        "driver": "USD FX 1D=-0.31% (BAJISTA) [inverso a XAUUSD]",
+        "score_diff": 0.31,
+        "upcoming_high_impact": [],
+        "imminent_risk_2h": false
+      },
+      "fase_0": {
+        "fase": "Bajista Débil",
+        "trend_bias": "BAJISTA",
+        "ema200": 3690.82,
+        "ema200_slope": -0.1443,
+        "atr": 16.7134,
+        "atr_relativo": 0.655,
+        "close": 3639.69,
+        "bars_used": 250
+      },
+      "htf_structure": {
+        "bias": "BAJISTA",
+        "daily": {
+          "bias": "BAJISTA",
+          "last_bos": {
+            "type": "BOS_BAJISTA",
+            "break_kind": "BOS_REAL_CUERPO",
+            "level": 3613.89,
+            "close": 3596.25,
+            "timestamp": "2026-12-22 00:00 UTC",
+            "origin_timestamp": "2026-12-16 00:00 UTC"
+          },
+          "last_fake_bos_lg": {
+            "type": "FAKE_BOS_LG_ALCISTA",
+            "break_kind": "MECHA_LG",
+            "level": 3613.89,
+            "wick": 3613.85,
+            "close": 3620.03,
+            "timestamp": "2026-12-21 00:00 UTC"
+          },
+          "trading_range": {
+            "established": true,
+            "erl_high": 3854.64,
+            "erl_low": 3567.61,
+            "equilibrium_50": 3711.12,
+            "zone": "DISCOUNT",
+            "position_pct": 25.1
+          },
+          "strong_point": {
+            "role": "Strong High",
+            "price": 3854.64
+          },
+          "weak_point": {
+            "role": "Weak Low",
+            "price": 3567.61
+          },
+          "swings_count": 32
+        },
+        "h4": {
+          "bias": "ALCISTA",
+          "last_bos": {
+            "type": "BOS_ALCISTA",
+            "break_kind": "BOS_REAL_CUERPO",
+            "level": 3620.7,
+            "close": 3636.32,
+            "timestamp": "2026-12-24 00:00 UTC",
+            "origin_timestamp": "2026-12-22 12:00 UTC"
+          },
+          "last_fake_bos_lg": {
+            "type": "FAKE_BOS_LG_BAJISTA",
+            "break_kind": "MECHA_LG",
+            "level": 3620.7,
+            "wick": 3629.5,
+            "close": 3616.82,
+            "timestamp": "2026-12-23 20:00 UTC"
+          },
+          "trading_range": {
+            "established": true,
+            "erl_high": 3663.22,
+            "erl_low": 3568.75,
+            "equilibrium_50": 3615.99,
+            "zone": "PREMIUM",
+            "position_pct": 75.1
+          },
+          "strong_point": {
+            "role": "Strong Low",
+            "price": 3568.75
+          },
+          "weak_point": {
+            "role": "Weak High",
+            "price": 3663.22
+          },
+          "swings_count": 62
+        },
+        "trading_range_zone": "PREMIUM"
+      },
+      "pools": {
+        "pmh": 4148.95,
+        "pml": 3426.73,
+        "cmh": 3854.64,
+        "cml": 3567.61,
+        "pwh": 3728.14,
+        "pwl": 3613.85,
+        "cwh": 3663.22,
+        "cwl": 3567.61,
+        "pdh": 3663.22,
+        "pdl": 3605.07,
+        "today_high": 3640.95,
+        "today_low": 3634.87,
+        "arl": {
+          "session_date": "2026-12-25",
+          "high": 3640.34,
+          "low": 3636.65,
+          "mid": 3638.49,
+          "open": 3636.81,
+          "bars": 28,
+          "window": "19:00 America/New_York -> 07:00 Europe/London (Frankfurt)"
+        },
+        "arl_h": 3640.34,
+        "arl_l": 3636.65,
+        "london": {
+          "session_date": "2026-12-25",
+          "high": 3640.95,
+          "low": 3637.16,
+          "open": 3639.39,
+          "bars": 20,
+          "window": "08:00 Europe/London -> 08:00 America/New_York"
+        },
+        "lon_h": 3640.95,
+        "lon_l": 3637.16,
+        "eqh": [
+          3640.34,
+          3640.06
+        ],
+        "eql": [
+          3639.23,
+          3638.35
+        ],
+        "named_high_pools": {
+          "pmh": 4148.95,
+          "pwh": 3728.14,
+          "pdh": 3663.22,
+          "arl_h": 3640.34,
+          "lon_h": 3640.95,
+          "eqh_1": 3640.34,
+          "eqh_2": 3640.06
+        },
+        "named_low_pools": {
+          "pml": 3426.73,
+          "pwl": 3613.85,
+          "pdl": 3605.07,
+          "arl_l": 3636.65,
+          "lon_l": 3637.16,
+          "eql_1": 3639.23,
+          "eql_2": 3638.35
+        },
+        "all_levels": [
+          3426.73,
+          3605.07,
+          3613.85,
+          3636.65,
+          3637.16,
+          3638.35,
+          3639.23,
+          3640.06,
+          3640.34,
+          3640.95,
+          3663.22,
+          3728.14,
+          4148.95
+        ]
+      },
+      "liquidity_node_filter": {
+        "near_pool": true,
+        "nearest_pool": 3640.06,
+        "tolerance": 10.8637
+      },
+      "price_alerts": {
+        "triggered": [],
+        "watching": [],
+        "next_resistance_pool": {
+          "name": "EQH_2",
+          "level": 3640.06,
+          "dist_pct": 0.01
+        },
+        "next_support_pool": {
+          "name": "EQL_1",
+          "level": 3639.23,
+          "dist_pct": 0.01
+        }
+      },
+      "sweeps": {
+        "sweeps_bullish": [
+          {
+            "pool": "LON_L",
+            "level": 3637.16,
+            "wick": 3637.16,
+            "close": 3637.41,
+            "timestamp": "2026-12-25 12:45 UTC",
+            "kind": "LG_MECHA_ALCISTA"
+          },
+          {
+            "pool": "EQL_1",
+            "level": 3639.23,
+            "wick": 3639.01,
+            "close": 3639.67,
+            "timestamp": "2026-12-25 13:15 UTC",
+            "kind": "LG_MECHA_ALCISTA"
+          },
+          {
+            "pool": "EQL_2",
+            "level": 3638.35,
+            "wick": 3638.03,
+            "close": 3639.35,
+            "timestamp": "2026-12-25 12:50 UTC",
+            "kind": "LG_MECHA_ALCISTA"
+          }
+        ],
+        "sweeps_bearish": [
+          {
+            "pool": "ARL_H",
+            "level": 3640.34,
+            "wick": 3640.95,
+            "close": 3637.41,
+            "timestamp": "2026-12-25 12:45 UTC",
+            "kind": "LG_MECHA_BAJISTA"
+          },
+          {
+            "pool": "EQH_1",
+            "level": 3640.34,
+            "wick": 3640.95,
+            "close": 3637.41,
+            "timestamp": "2026-12-25 12:45 UTC",
+            "kind": "LG_MECHA_BAJISTA"
+          },
+          {
+            "pool": "EQH_2",
+            "level": 3640.06,
+            "wick": 3640.33,
+            "close": 3639.91,
+            "timestamp": "2026-12-25 13:00 UTC",
+            "kind": "LG_MECHA_BAJISTA"
+          }
+        ],
+        "body_breaks": [
+          {
+            "pool": "EQL_1",
+            "level": 3639.23,
+            "close": 3639.0,
+            "timestamp": "2026-12-25 12:15 UTC",
+            "kind": "RUPTURA_CUERPO_BAJISTA"
+          },
+          {
+            "pool": "EQL_2",
+            "level": 3638.35,
+            "close": 3637.41,
+            "timestamp": "2026-12-25 12:45 UTC",
+            "kind": "RUPTURA_CUERPO_BAJISTA"
+          },
+          {
+            "pool": "EQH_2",
+            "level": 3640.06,
+            "close": 3640.28,
+            "timestamp": "2026-12-25 12:55 UTC",
+            "kind": "RUPTURA_CUERPO_ALCISTA"
+          }
+        ],
+        "htf_swept_lows": [
+          {
+            "pool": "PWL",
+            "level": 3613.85,
+            "timestamp": "2026-12-21 00:00 UTC"
+          }
+        ],
+        "htf_swept_highs": [],
+        "htf_hierarchy_conflict": true,
+        "htf_hierarchy_warning": "ALERTA JERARQUÍA HTF: Liquidez mayor PWL fue barrida al alza recientemente; evitar cortos contra-tendencia en LPs menores (ARL_H, EQH_1, EQH_2).",
+        "dominant_sweep_direction": "ALCISTA"
+      },
+      "infs_h4": {
+        "bullish": [
+          {
+            "type": "INF_ALCISTA",
+            "low": 3529.73,
+            "high": 3547.24,
+            "mid_50": 3538.49,
+            "timestamp": "2026-11-25 16:00 UTC",
+            "virgin": true
+          }
+        ],
+        "bearish": [
+          {
+            "type": "INF_BAJISTA",
+            "low": 3641.26,
+            "high": 3642.45,
+            "mid_50": 3641.86,
+            "timestamp": "2026-12-24 12:00 UTC",
+            "virgin": true
+          },
+          {
+            "type": "INF_BAJISTA",
+            "low": 3716.78,
+            "high": 3727.93,
+            "mid_50": 3722.36,
+            "timestamp": "2026-12-14 00:00 UTC",
+            "virgin": true
+          },
+          {
+            "type": "INF_BAJISTA",
+            "low": 3754.88,
+            "high": 3756.06,
+            "mid_50": 3755.47,
+            "timestamp": "2026-12-10 12:00 UTC",
+            "virgin": true
+          }
+        ]
+      },
+      "obs_h4": {
+        "bullish": [
+          {
+            "type": "OB_ALCISTA",
+            "open_entry": 3603.34,
+            "eq_50": 3588.19,
+            "invalidation": 3568.75,
+            "high": 3607.63,
+            "low": 3568.75,
+            "timestamp": "2026-12-23 12:00 UTC",
+            "virgin": true,
+            "swept_prior": true,
+            "classification": "Extremo"
+          },
+          {
+            "type": "OB_ALCISTA",
+            "open_entry": 3510.95,
+            "eq_50": 3478.1,
+            "invalidation": 3426.48,
+            "high": 3529.73,
+            "low": 3426.48,
+            "timestamp": "2026-11-25 12:00 UTC",
+            "virgin": true,
+            "swept_prior": true,
+            "classification": "Extremo"
+          }
+        ],
+        "bearish": [
+          {
+            "type": "OB_BAJISTA",
+            "open_entry": 3729.0,
+            "eq_50": 3734.38,
+            "invalidation": 3740.83,
+            "high": 3740.83,
+            "low": 3727.93,
+            "timestamp": "2026-12-13 20:00 UTC",
+            "virgin": true,
+            "swept_prior": true,
+            "classification": "Extremo"
+          },
+          {
+            "type": "OB_BAJISTA",
+            "open_entry": 3767.51,
+            "eq_50": 3772.69,
+            "invalidation": 3789.31,
+            "high": 3789.31,
+            "low": 3756.06,
+            "timestamp": "2026-12-10 08:00 UTC",
+            "virgin": true,
+            "swept_prior": false,
+            "classification": "Decisional"
+          }
+        ]
+      },
+      "tridente_h4": {
+        "signal": "NINGUNO",
+        "pattern": "Sin tridente reciente",
+        "level": null,
+        "timestamp": "2026-12-25 12:00 UTC",
+        "locked": false,
+        "notes": "No se ha completado formación Tridente de 3 velas en las últimas velas."
+      },
+      "ltf": {
+        "model": "ESPERAR",
+        "direction": "NEUTRO",
+        "reason": "ALERTA JERARQUÍA HTF: Liquidez mayor PWL fue barrida al alza recientemente; evitar cortos contra-tendencia en LPs menores (ARL_H, EQH_1, EQH_2).",
+        "poi": {
+          "type": "OB_BAJISTA",
+          "open_entry": 3647.45,
+          "eq_50": 3647.29,
+          "invalidation": 3648.86,
+          "high": 3648.86,
+          "low": 3645.71,
+          "timestamp": "2026-12-24 15:20 UTC",
+          "virgin": true,
+          "swept_prior": true,
+          "classification": "Extremo"
+        },
+        "inf": {
+          "type": "INF_ALCISTA",
+          "low": 3637.11,
+          "high": 3638.75,
+          "mid_50": 3637.93,
+          "timestamp": "2026-12-25 00:00 UTC",
+          "virgin": true
+        },
+        "tridente": {
+          "signal": "NINGUNO",
+          "pattern": "Sin tridente reciente",
+          "level": null,
+          "timestamp": "2026-12-25 13:15 UTC",
+          "locked": false,
+          "notes": "No se ha completado formación Tridente de 3 velas en las últimas velas."
+        }
+      },
+      "zone_warning": null,
+      "trade_plan": null,
+      "data_source": "Twelve Data (XAU/USD)"
+    },
+    {
+      "symbol": "USTECH100",
+      "price": 28277.0,
+      "change_pct": 0.48,
+      "timestamp": "2026-12-24 17:45 UTC",
+      "verdict": "VENTA (DCE)",
+      "direction": "VENTA",
+      "entry_model": "DCE",
+      "risk_pct": 0.5,
+      "risk_profile": "Moderado",
+      "trend_mode": "CONTRA-TENDENCIA (20%)",
+      "confluence": {
+        "score": 35,
+        "stars": "★★☆☆☆",
+        "factors": [
+          "Barrido LG BAJISTA (+10)",
+          "Precio en nodo de liquidez (+5)",
+          "Modelo LTF DCE (+10)",
+          "Zona TR PREMIUM (+5)"
+        ]
+      },
+      "rsi_h4": {
+        "value": 63.5,
+        "state": "Saludable"
+      },
+      "macro_cot": {
+        "dfii10": 2.86,
+        "real_yield_z": 0.44,
+        "macro_bias": "NEUTRO",
+        "cot_net": -9957,
+        "cot_pctl_52w": 78.8,
+        "cot_regime": "BULLISH",
+        "cot_bias": "ALCISTA"
+      },
+      "fundamental": {
+        "bias": "ALCISTA",
+        "driver": "USD FX 1D=-0.31% (BAJISTA) [inverso a USTECH100]",
+        "score_diff": 0.31,
+        "upcoming_high_impact": [],
+        "imminent_risk_2h": false
+      },
+      "fase_0": {
+        "fase": "Alcista Débil",
+        "trend_bias": "ALCISTA",
+        "ema200": 27480.6,
+        "ema200_slope": 0.2157,
+        "atr": 194.4286,
+        "atr_relativo": 0.709,
+        "close": 28277.0,
+        "bars_used": 392
+      },
+      "htf_structure": {
+        "bias": "ALCISTA",
+        "daily": {
+          "bias": "ALCISTA",
+          "last_bos": {
+            "type": "BOS_ALCISTA",
+            "break_kind": "BOS_REAL_CUERPO",
+            "level": 27058.0,
+            "close": 27385.75,
+            "timestamp": "2026-12-17 00:00 UTC",
+            "origin_timestamp": "2026-12-10 00:00 UTC"
+          },
+          "last_fake_bos_lg": {
+            "type": "FAKE_BOS_LG_BAJISTA",
+            "break_kind": "MECHA_LG",
+            "level": 28342.25,
+            "wick": 28389.5,
+            "close": 28272.5,
+            "timestamp": "2026-12-24 00:00 UTC"
+          },
+          "trading_range": {
+            "established": true,
+            "erl_high": 28342.25,
+            "erl_low": 25550.0,
+            "equilibrium_50": 26946.12,
+            "zone": "PREMIUM",
+            "position_pct": 97.5
+          },
+          "strong_point": {
+            "role": "Strong Low",
+            "price": 25550.0
+          },
+          "weak_point": {
+            "role": "Weak High",
+            "price": 28342.25
+          },
+          "swings_count": 33
+        },
+        "h4": {
+          "bias": "ALCISTA",
+          "last_bos": {
+            "type": "BOS_ALCISTA",
+            "break_kind": "BOS_REAL_CUERPO",
+            "level": 28257.25,
+            "close": 28352.5,
+            "timestamp": "2026-12-24 12:00 UTC",
+            "origin_timestamp": "2026-12-23 20:00 UTC"
+          },
+          "last_fake_bos_lg": {
+            "type": "FAKE_BOS_LG_BAJISTA",
+            "break_kind": "MECHA_LG",
+            "level": 27936.25,
+            "wick": 28004.5,
+            "close": 27888.5,
+            "timestamp": "2026-12-23 12:00 UTC"
+          },
+          "trading_range": {
+            "established": true,
+            "erl_high": 28257.25,
+            "erl_low": 27577.75,
+            "equilibrium_50": 27917.5,
+            "zone": "PREMIUM",
+            "position_pct": 102.9
+          },
+          "strong_point": {
+            "role": "Strong Low",
+            "price": 27577.75
+          },
+          "weak_point": {
+            "role": "Weak High",
+            "price": 28257.25
+          },
+          "swings_count": 103
+        },
+        "trading_range_zone": "PREMIUM"
+      },
+      "pools": {
+        "pmh": 28969.0,
+        "pml": 24976.5,
+        "cmh": 28389.5,
+        "cml": 25550.0,
+        "pwh": 28342.25,
+        "pwl": 25550.0,
+        "cwh": 28389.5,
+        "cwl": 27577.75,
+        "pdh": 28205.0,
+        "pdl": 27585.0,
+        "today_high": 28389.5,
+        "today_low": 28057.75,
+        "arl": {
+          "session_date": "2026-12-24",
+          "high": 28199.25,
+          "low": 28057.75,
+          "mid": 28128.5,
+          "open": 28182.0,
+          "bars": 20,
+          "window": "19:00 America/New_York -> 07:00 Europe/London (Frankfurt)"
+        },
+        "arl_h": 28199.25,
+        "arl_l": 28057.75,
+        "london": {
+          "session_date": "2026-12-23",
+          "high": 27861.5,
+          "low": 27771.0,
+          "open": 27861.5,
+          "bars": 20,
+          "window": "08:00 Europe/London -> 08:00 America/New_York"
+        },
+        "lon_h": 27861.5,
+        "lon_l": 27771.0,
+        "eqh": [
+          28174.25,
+          28389.5
+        ],
+        "eql": [
+          28055.25
+        ],
+        "named_high_pools": {
+          "pmh": 28969.0,
+          "pwh": 28342.25,
+          "pdh": 28205.0,
+          "arl_h": 28199.25,
+          "lon_h": 27861.5,
+          "eqh_1": 28174.25,
+          "eqh_2": 28389.5
+        },
+        "named_low_pools": {
+          "pml": 24976.5,
+          "pwl": 25550.0,
+          "pdl": 27585.0,
+          "arl_l": 28057.75,
+          "lon_l": 27771.0,
+          "eql_1": 28055.25
+        },
+        "all_levels": [
+          24976.5,
+          25550.0,
+          27585.0,
+          27771.0,
+          27861.5,
+          28055.25,
+          28057.75,
+          28174.25,
+          28199.25,
+          28205.0,
+          28342.25,
+          28389.5,
+          28969.0
+        ]
+      },
+      "liquidity_node_filter": {
+        "near_pool": true,
+        "nearest_pool": 28342.25,
+        "tolerance": 126.3786
+      },
+      "price_alerts": {
+        "triggered": [],
+        "watching": [],
+        "next_resistance_pool": {
+          "name": "PWH",
+          "level": 28342.25,
+          "dist_pct": 0.23
+        },
+        "next_support_pool": {
+          "name": "PDH",
+          "level": 28205.0,
+          "dist_pct": 0.25
+        }
+      },
+      "sweeps": {
+        "sweeps_bullish": [],
+        "sweeps_bearish": [
+          {
+            "pool": "PWH",
+            "level": 28342.25,
+            "wick": 28354.5,
+            "close": 28319.75,
+            "timestamp": "2026-12-24 17:10 UTC",
+            "kind": "LG_MECHA_BAJISTA"
+          }
+        ],
+        "body_breaks": [
+          {
+            "pool": "PWH",
+            "level": 28342.25,
+            "close": 28358.0,
+            "timestamp": "2026-12-24 17:00 UTC",
+            "kind": "RUPTURA_CUERPO_ALCISTA"
+          }
+        ],
+        "htf_swept_lows": [],
+        "htf_swept_highs": [
+          {
+            "pool": "PWH",
+            "level": 28342.25,
+            "timestamp": "2026-12-24 00:00 UTC"
+          }
+        ],
+        "htf_hierarchy_conflict": false,
+        "htf_hierarchy_warning": null,
+        "dominant_sweep_direction": "BAJISTA"
+      },
+      "infs_h4": {
+        "bullish": [
+          {
+            "type": "INF_ALCISTA",
+            "low": 28171.75,
+            "high": 28216.5,
+            "mid_50": 28194.12,
+            "timestamp": "2026-12-24 12:00 UTC",
+            "virgin": true
+          },
+          {
+            "type": "INF_ALCISTA",
+            "low": 28004.5,
+            "high": 28053.75,
+            "mid_50": 28029.12,
+            "timestamp": "2026-12-23 16:00 UTC",
+            "virgin": true
+          },
+          {
+            "type": "INF_ALCISTA",
+            "low": 27861.5,
+            "high": 27883.25,
+            "mid_50": 27872.38,
+            "timestamp": "2026-12-23 12:00 UTC",
+            "virgin": true
+          },
+          {
+            "type": "INF_ALCISTA",
+            "low": 27054.0,
+            "high": 27343.0,
+            "mid_50": 27198.5,
+            "timestamp": "2026-12-17 12:00 UTC",
+            "virgin": true
+          }
+        ],
+        "bearish": [
+          {
+            "type": "INF_BAJISTA",
+            "low": 29768.5,
+            "high": 29785.75,
+            "mid_50": 29777.12,
+            "timestamp": "2026-10-28 20:00 UTC",
+            "virgin": true
+          },
+          {
+            "type": "INF_BAJISTA",
+            "low": 30214.0,
+            "high": 30310.25,
+            "mid_50": 30262.12,
+            "timestamp": "2026-10-14 16:00 UTC",
+            "virgin": true
+          },
+          {
+            "type": "INF_BAJISTA",
+            "low": 30343.5,
+            "high": 30716.0,
+            "mid_50": 30529.75,
+            "timestamp": "2026-10-14 12:00 UTC",
+            "virgin": true
+          },
+          {
+            "type": "INF_BAJISTA",
+            "low": 30979.75,
+            "high": 31030.0,
+            "mid_50": 31004.88,
+            "timestamp": "2026-10-12 12:00 UTC",
+            "virgin": true
+          }
+        ]
+      },
+      "obs_h4": {
+        "bullish": [
+          {
+            "type": "OB_ALCISTA",
+            "open_entry": 26295.5,
+            "eq_50": 26301.0,
+            "invalidation": 26177.75,
+            "high": 26424.25,
+            "low": 26177.75,
+            "timestamp": "2026-12-16 12:00 UTC",
+            "virgin": true,
+            "swept_prior": true,
+            "classification": "Extremo"
+          },
+          {
+            "type": "OB_ALCISTA",
+            "open_entry": 25532.75,
+            "eq_50": 25307.62,
+            "invalidation": 25027.5,
+            "high": 25587.75,
+            "low": 25027.5,
+            "timestamp": "2026-11-25 12:00 UTC",
+            "virgin": true,
+            "swept_prior": true,
+            "classification": "Extremo"
+          }
+        ],
+        "bearish": [
+          {
+            "type": "OB_BAJISTA",
+            "open_entry": 29848.0,
+            "eq_50": 29897.38,
+            "invalidation": 30009.0,
+            "high": 30009.0,
+            "low": 29785.75,
+            "timestamp": "2026-10-28 16:00 UTC",
+            "virgin": true,
+            "swept_prior": true,
+            "classification": "Extremo"
+          }
+        ]
+      },
+      "tridente_h4": {
+        "signal": "NINGUNO",
+        "pattern": "Sin tridente reciente",
+        "level": null,
+        "timestamp": "2026-12-24 16:00 UTC",
+        "locked": false,
+        "notes": "No se ha completado formación Tridente de 3 velas en las últimas velas."
+      },
+      "ltf": {
+        "model": "DCE",
+        "direction": "VENTA",
+        "reason": "Sweep bajista + Doble confirmación iBOS/BOS LTF (6 rupturas) + POI virgen.",
+        "poi": {
+          "type": "OB_BAJISTA",
+          "open_entry": 28319.5,
+          "eq_50": 28327.0,
+          "invalidation": 28338.25,
+          "high": 28338.25,
+          "low": 28315.75,
+          "timestamp": "2026-12-24 17:15 UTC",
+          "virgin": true,
+          "swept_prior": false,
+          "classification": "Decisional"
+        },
+        "inf": {
+          "type": "INF_BAJISTA",
+          "low": 28294.75,
+          "high": 28315.75,
+          "mid_50": 28305.25,
+          "timestamp": "2026-12-24 17:30 UTC",
+          "virgin": true
+        },
+        "tridente": {
+          "signal": "NINGUNO",
+          "pattern": "Sin tridente reciente",
+          "level": null,
+          "timestamp": "2026-12-24 17:45 UTC",
+          "locked": false,
+          "notes": "No se ha completado formación Tridente de 3 velas en las últimas velas."
+        }
+      },
+      "zone_warning": null,
+      "trade_plan": {
+        "entry": 28319.5,
+        "entry_eq_50": 28327.0,
+        "stop_loss": 28368.11,
+        "tp1_irl_be": 28246.59,
+        "tp2_daily": 28057.75,
+        "tp3_weekly_erl": 27577.75,
+        "rr_tp2": 5.39,
+        "management": "TP1 (70% intraday / 25% swing) + mover SL a Break Even; TP2 (20%/50%); TP3 (10%/25%)."
+      },
+      "data_source": "Yahoo (NQ=F)"
+    }
+  ],
+  "warnings": [
+    "Twelve Data NDX no disponible (404 Client Error: Not Found for url: https://api.twelvedata.com/time_series?symbol=NDX&interval=1day&outputsize=120&timezone=UTC&order=asc&apikey=[REDACTED]); intentando Yahoo NQ=F."
+  ],
+  "telegram_preview_chunks": 2,
+  "telegram_delivery": {
+    "dry_run": false,
+    "sent": true,
+    "chunks": 2,
+    "results": [
+      {
+        "chunk": 1,
+        "ok": true,
+        "message_id": 170,
+        "chars": 3060
+      },
+      {
+        "chunk": 2,
+        "ok": true,
+        "message_id": 171,
+        "chars": 1952
+      }
+    ]
+  }
+}
