@@ -15,5 +15,9 @@ session_alert_latest.json
 
 # Variables locales y sistema
 .env
+.env.*
+!.env.example
+.agents/logs/
 .DS_Store
 Thumbs.db
+

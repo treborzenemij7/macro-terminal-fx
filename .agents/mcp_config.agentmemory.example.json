@@ -1,0 +1,17 @@
+{
+  "_comment": "Copia este bloque en ~/.gemini/config/mcp_config.json y reemplaza <PATH_TO_AGENTMEMORY_REPO> por tu clon local de rohitg00/agentmemory. Usa project='macro-terminal-fx' en memory_save/memory_recall.",
+  "mcpServers": {
+    "agentmemory": {
+      "command": "node",
+      "args": [
+        "<PATH_TO_AGENTMEMORY_REPO>/plugin/scripts/plugin-bridge.mjs"
+      ],
+      "env": {
+        "AGENTMEMORY_URL": "http://127.0.0.1:3111",
+        "AGENTMEMORY_CREDENTIAL_MODE": "explicit",
+        "AGENTMEMORY_ENV_FILE": "~/.agentmemory/.env",
+        "AGENTMEMORY_FORCE_PROXY": "1"
+      }
+    }
+  }
+}
